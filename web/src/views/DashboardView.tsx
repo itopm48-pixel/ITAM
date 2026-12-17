@@ -9,7 +9,7 @@ import {
   Clock,
   Barcode,
 } from '@phosphor-icons/react';
-import { DashboardStats, AlertItem, Asset, DepartmentSummary } from '../types';
+import { DashboardStats, AlertItem, Asset, DepartmentSummary, NavigationOptions } from '../types';
 import { api } from '../api';
 import { NavView } from '../components/Sidebar';
 import { SanJuanMap } from '../components/SanJuanMap';
@@ -17,7 +17,7 @@ import { HardwareIcon, BrandTag } from '../components/HardwareIcon';
 import { CopyButton } from '../components/CopyButton';
 
 interface DashboardViewProps {
-  onNavigate: (view: NavView) => void;
+  onNavigate: (view: NavView, opts?: NavigationOptions) => void;
   onOpenScanner: () => void;
   userName?: string;
 }
@@ -71,8 +71,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onOpen
   const categoryList = useMemo(() => {
     if (!stats?.category_counts || totalAssets === 0) return [];
     const entries = Object.entries(stats.category_counts).sort((a, b) => b[1] - a[1]);
-    const main: { name: string; count: number; pct: number }[] = [];
+    const main: { name: string; count: number; pct: number; otherCategories?: string[] }[] = [];
     let others = 0;
+    const otherNames: string[] = [];
 
     entries.forEach(([name, count]) => {
       const pct = (count / totalAssets) * 100;
@@ -80,11 +81,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onOpen
         main.push({ name, count, pct });
       } else {
         others += count;
+        otherNames.push(name);
       }
     });
 
     if (others > 0) {
-      main.push({ name: 'OTROS (< 5%)', count: others, pct: (others / totalAssets) * 100 });
+      main.push({
+        name: 'OTROS (< 5%)',
+        count: others,
+        pct: (others / totalAssets) * 100,
+        otherCategories: otherNames,
+      });
     }
     return main;
   }, [stats?.category_counts, totalAssets]);
@@ -174,7 +181,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onOpen
           <div className="grid grid-cols-2 gap-4 flex-1">
             <button
               type="button"
-              onClick={() => onNavigate('assets')}
+              onClick={() => onNavigate('assets', { assetFilters: { status: 'AVAILABLE' } })}
               className="text-left bg-white p-4 rounded-2xl border border-[#E6E8F0] hover:border-sky-300 hover:-translate-y-0.5 transition-all flex items-center justify-between gap-3 active:scale-[0.99]"
             >
               <div>
@@ -190,7 +197,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onOpen
 
             <button
               type="button"
-              onClick={() => onNavigate('users')}
+              onClick={() => onNavigate('assets', { assetFilters: { status: 'ASSIGNED' } })}
               className="text-left bg-white p-4 rounded-2xl border border-[#E6E8F0] hover:border-emerald-300 hover:-translate-y-0.5 transition-all flex items-center justify-between gap-3 active:scale-[0.99]"
             >
               <div>
@@ -206,7 +213,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onOpen
 
             <button
               type="button"
-              onClick={() => onNavigate('assets')}
+              onClick={() => onNavigate('assets', { assetFilters: { status: 'MAINTENANCE' } })}
               className="text-left bg-white p-4 rounded-2xl border border-[#E6E8F0] hover:border-amber-300 hover:-translate-y-0.5 transition-all flex items-center justify-between gap-3 active:scale-[0.99]"
             >
               <div>
@@ -222,7 +229,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onOpen
 
             <button
               type="button"
-              onClick={() => onNavigate('discrepancies')}
+              onClick={() => {
+                if ((stats?.active_discrepancies || 0) > 0) {
+                  onNavigate('discrepancies');
+                } else if ((stats?.pending_responsivas || 0) > 0) {
+                  onNavigate('documents');
+                } else {
+                  onNavigate('discrepancies');
+                }
+              }}
               className="text-left bg-white p-4 rounded-2xl border border-[#E6E8F0] hover:border-rose-300 hover:-translate-y-0.5 transition-all flex items-center justify-between gap-3 active:scale-[0.99]"
             >
               <div>
@@ -308,11 +323,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onOpen
               </div>
 
               <div className="space-y-1.5 pt-1">
+                {selectedSite !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('assets', { assetFilters: { location: selectedSite } })}
+                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-[#5B4FE9] bg-[#F3F2FF] hover:bg-[#EAE8FE] transition mb-1"
+                  >
+                    <span>Ver {selectedSite} en inventario</span>
+                    <CaretRight weight="bold" className="w-3 h-3" />
+                  </button>
+                )}
                 {topAreas.map((area) => (
                   <button
                     key={area.name}
                     type="button"
-                    onClick={() => onNavigate('departments')}
+                    onClick={() => onNavigate('departments', { departmentName: area.name })}
                     className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs hover:bg-slate-50 transition"
                   >
                     <span className="font-medium text-slate-700 truncate">{area.name}</span>
@@ -348,7 +373,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onOpen
               <button
                 key={cat.name}
                 type="button"
-                onClick={() => onNavigate('assets')}
+                onClick={() =>
+                  cat.otherCategories
+                    ? onNavigate('assets', { assetFilters: { categories: cat.otherCategories } })
+                    : onNavigate('assets', { assetFilters: { category: cat.name } })
+                }
                 className="w-full py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 px-2 rounded-lg transition text-left"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -398,7 +427,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onOpen
                   {recentAssigned.map((item) => (
                     <tr
                       key={item.id}
-                      onClick={() => onNavigate('users')}
+                      onClick={() => onNavigate('assets', { assetFilters: { assetId: item.id } })}
                       className="hover:bg-slate-50/70 cursor-pointer transition"
                     >
                       <td className="py-3 pr-4">
@@ -427,7 +456,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onOpen
                         </div>
                       </td>
                       <td className="py-3 pl-4 text-right font-semibold text-slate-800">
-                        {item.assigned_to_name}
+                        {item.assigned_to_user_id ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onNavigate('users', { userId: item.assigned_to_user_id! });
+                            }}
+                            className="hover:text-[#5B4FE9] hover:underline transition text-right"
+                            title="Ver colaborador"
+                          >
+                            {item.assigned_to_name}
+                          </button>
+                        ) : (
+                          item.assigned_to_name
+                        )}
                       </td>
                     </tr>
                   ))}

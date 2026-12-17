@@ -23,6 +23,8 @@ export const SanJuanMap: React.FC<SanJuanMapProps> = ({
   const mapRef = useRef<L.Map | null>(null);
   const omexMarkerRef = useRef<L.Marker | null>(null);
   const opmMarkerRef = useRef<L.Marker | null>(null);
+  const selectedSiteRef = useRef(selectedSite);
+  selectedSiteRef.current = selectedSite;
 
   const createMarkerIcon = (label: string, count: number, color: string, active: boolean) =>
     L.divIcon({
@@ -74,14 +76,14 @@ export const SanJuanMap: React.FC<SanJuanMapProps> = ({
       icon: createMarkerIcon('OMEX', omexCount, '#5B4FE9', selectedSite === 'OMEX'),
     }).addTo(map);
     omexMarker.on('click', () => {
-      onSelectSite(selectedSite === 'OMEX' ? 'ALL' : 'OMEX');
+      onSelectSite(selectedSiteRef.current === 'OMEX' ? 'ALL' : 'OMEX');
     });
 
     const opmMarker = L.marker(OPM_COORDS, {
       icon: createMarkerIcon('OPM', opmCount, '#0284C7', selectedSite === 'OPM'),
     }).addTo(map);
     opmMarker.on('click', () => {
-      onSelectSite(selectedSite === 'OPM' ? 'ALL' : 'OPM');
+      onSelectSite(selectedSiteRef.current === 'OPM' ? 'ALL' : 'OPM');
     });
 
     map.fitBounds([OMEX_COORDS, OPM_COORDS], { padding: [55, 65] });
