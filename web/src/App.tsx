@@ -390,9 +390,12 @@ export const App: React.FC = () => {
           {currentView === 'finance' && <FinanceView account={authAccount} />}
           {currentView === 'audits' && <AuditsView />}
           {currentView === 'discrepancies' && (
-            <DiscrepanciesView onDiscrepancyResolved={loadGlobalBadges} />
+            <DiscrepanciesView
+              onDiscrepancyResolved={loadGlobalBadges}
+              onNavigate={navigateTo}
+            />
           )}
-          {currentView === 'alerts' && <AlertsView />}
+          {currentView === 'alerts' && <AlertsView onNavigate={navigateTo} />}
           {currentView === 'documents' && <DocumentsView />}
           {currentView === 'accounts' && authAccount.role === 'ADMIN' && (
             <AccountsView currentAccount={authAccount} />

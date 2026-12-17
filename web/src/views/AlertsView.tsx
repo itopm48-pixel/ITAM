@@ -9,10 +9,15 @@ import {
   Search,
   Filter,
 } from 'lucide-react';
-import { AlertItem, AlertSeverity } from '../types';
+import { AlertItem, AlertSeverity, NavigationOptions } from '../types';
+import { NavView } from '../components/Sidebar';
 import { api } from '../api';
 
-export const AlertsView: React.FC = () => {
+interface AlertsViewProps {
+  onNavigate?: (view: NavView, opts?: NavigationOptions) => void;
+}
+
+export const AlertsView: React.FC<AlertsViewProps> = ({ onNavigate }) => {
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [severityFilter, setSeverityFilter] = useState<string>('ALL');
@@ -140,16 +145,49 @@ export const AlertsView: React.FC = () => {
                 <p className="text-xs text-slate-600">{alt.description}</p>
                 {alt.user_name && (
                   <p className="text-[11px] text-slate-400">
-                    Usuario Relacionado: <strong className="text-slate-700">{alt.user_name}</strong>
+                    Usuario Relacionado:{' '}
+                    {alt.user_id && onNavigate ? (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('users', { userId: alt.user_id })}
+                        className="font-bold text-[#5B4FE9] hover:underline"
+                      >
+                        {alt.user_name}
+                      </button>
+                    ) : (
+                      <strong className="text-slate-700">{alt.user_name}</strong>
+                    )}
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="text-right shrink-0">
+            <div className="text-right shrink-0 flex flex-col items-end gap-2">
               <span className="text-xs text-slate-400 block font-mono">
                 {new Date(alt.date).toLocaleDateString()}
               </span>
+              {onNavigate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (alt.type === 'ACTIVE_DISCREPANCY') {
+                      onNavigate('discrepancies');
+                    } else if (alt.type === 'PENDING_RESPONSIVA') {
+                      if (alt.user_id) onNavigate('users', { userId: alt.user_id });
+                      else onNavigate('documents');
+                    } else if (alt.asset_id) {
+                      onNavigate('assets', { assetFilters: { assetId: alt.asset_id } });
+                    } else if (alt.asset_tag) {
+                      onNavigate('assets', { assetFilters: { search: alt.asset_tag } });
+                    } else {
+                      onNavigate('assets');
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#F3F2FF] hover:bg-[#EAE8FE] text-[#4F46E5] border border-[#E4E2F8] text-xs font-bold transition active:scale-[0.98]"
+                >
+                  <span>Revisar →</span>
+                </button>
+              )}
             </div>
           </div>
         ))}

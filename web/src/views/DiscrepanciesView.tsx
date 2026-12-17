@@ -18,11 +18,16 @@ import {
   Check,
   UserCheck,
 } from 'lucide-react';
-import { AuditScan, DiscrepancyType } from '../types';
+import { AuditScan, DiscrepancyType, NavigationOptions } from '../types';
+import { NavView } from '../components/Sidebar';
 import { api } from '../api';
 
-export const DiscrepanciesView: React.FC<{ onDiscrepancyResolved?: () => void }> = ({
+export const DiscrepanciesView: React.FC<{
+  onDiscrepancyResolved?: () => void;
+  onNavigate?: (view: NavView, opts?: NavigationOptions) => void;
+}> = ({
   onDiscrepancyResolved,
+  onNavigate,
 }) => {
   const [discrepancies, setDiscrepancies] = useState<AuditScan[]>([]);
   const [loading, setLoading] = useState(true);
@@ -265,9 +270,24 @@ export const DiscrepanciesView: React.FC<{ onDiscrepancyResolved?: () => void }>
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-sm text-slate-900">
-                        {d.asset_tag}
-                      </span>
+                      {onNavigate ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            d.asset_id
+                              ? onNavigate('assets', { assetFilters: { assetId: d.asset_id } })
+                              : onNavigate('assets', { assetFilters: { search: d.asset_tag } })
+                          }
+                          className="font-mono font-bold text-sm text-slate-900 hover:text-[#5B4FE9] hover:underline"
+                          title="Ver detalle del activo"
+                        >
+                          {d.asset_tag}
+                        </button>
+                      ) : (
+                        <span className="font-mono font-bold text-sm text-slate-900">
+                          {d.asset_tag}
+                        </span>
+                      )}
                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
                         {d.asset_category}
                       </span>
