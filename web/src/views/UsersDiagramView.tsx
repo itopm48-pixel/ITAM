@@ -50,6 +50,7 @@ import {
   CaretLeft,
   X,
   ArrowsDownUp,
+  Wrench,
 } from '@phosphor-icons/react';
 import { HardwareIcon, BrandTag } from '../components/HardwareIcon';
 
@@ -62,6 +63,7 @@ import { CopyButton } from '../components/CopyButton';
 import { QuickUserAuditModal } from '../components/QuickUserAuditModal';
 import { QuickUserAssignModal } from '../components/QuickUserAssignModal';
 import { AssetFormModal } from '../components/AssetFormModal';
+import { BarcodeStickerModal } from '../components/BarcodeStickerModal';
 
 // --- NODOS PERSONALIZADOS PARA REACT FLOW ---
 const CustomUserNode = ({ data }: { data: any }) => (
@@ -206,9 +208,21 @@ const getUserIdFromPath = (): string | null => {
   return null;
 };
 
-export const UsersDiagramView: React.FC = () => {
+interface UsersDiagramViewProps {
+  initialUserId?: string | null;
+  navNonce?: number;
+  onOpenMaintenance?: (asset: Asset) => void;
+  onOpenAsset?: (asset: Asset) => void;
+}
+
+export const UsersDiagramView: React.FC<UsersDiagramViewProps> = ({
+  initialUserId,
+  navNonce,
+  onOpenMaintenance,
+  onOpenAsset,
+}) => {
   // Estado para alternar entre Tabla de Usuarios y Vista de Diagrama
-  const [selectedUserId, setSelectedUserId] = useState<string | null>(() => getUserIdFromPath());
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(() => initialUserId ?? getUserIdFromPath());
 
   const selectUser = (userId: string | null) => {
     setSelectedUserId(userId);
@@ -217,6 +231,12 @@ export const UsersDiagramView: React.FC = () => {
       window.history.pushState({ view: 'users', userId }, '', targetPath);
     }
   };
+
+  useEffect(() => {
+    if (navNonce !== undefined) {
+      setSelectedUserId(initialUserId ?? getUserIdFromPath());
+    }
+  }, [initialUserId, navNonce]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -263,8 +283,9 @@ export const UsersDiagramView: React.FC = () => {
   // Pestaña en vista de detalle: LIST (Lista y gestión) vs DIAGRAM (Diagrama de red)
   const [activeDetailTab, setActiveDetailTab] = useState<'LIST' | 'DIAGRAM'>('LIST');
 
-  // Estado para editar un activo directamente desde el listado del colaborador
+  // Estado para editar o ver código de barras de un activo desde el listado del colaborador
   const [editingAsset, setEditingAsset] = useState<Asset | null>(null);
+  const [barcodeModalAsset, setBarcodeModalAsset] = useState<Asset | null>(null);
 
   // Estados para impresión Brother PT-D410
   const [printingAssetId, setPrintingAssetId] = useState<string | null>(null);
@@ -1305,13 +1326,30 @@ export const UsersDiagramView: React.FC = () => {
                         <tr key={ast.id} className="group hover:bg-[#F8FAFC] transition">
                           {/* Categoría y Tag (Pinned Left) */}
                           <td className="sticky left-0 z-10 bg-white group-hover:bg-[#F8FAFC] py-3 px-5 border-r border-slate-100 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)]">
-                            <div className="flex items-center gap-2.5 min-w-[180px]">
-                              <div className="w-8 h-8 rounded-xl bg-[#F6F7FB] border border-[#E6E8F0] flex items-center justify-center shrink-0 overflow-hidden">
+                            <div
+                              onClick={onOpenAsset ? () => onOpenAsset(ast) : undefined}
+                              role={onOpenAsset ? 'button' : undefined}
+                              tabIndex={onOpenAsset ? 0 : undefined}
+                              onKeyDown={
+                                onOpenAsset
+                                  ? (e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        onOpenAsset(ast);
+                                      }
+                                    }
+                                  : undefined
+                              }
+                              className={`flex items-center gap-2.5 min-w-[180px] ${
+                                onOpenAsset ? 'cursor-pointer group/asset' : ''
+                              }`}
+                            >
+                              <div className="w-8 h-8 rounded-xl bg-[#F6F7FB] border border-[#E6E8F0] flex items-center justify-center shrink-0 overflow-hidden group-hover/asset:border-[#C7D2FE]">
                                 <HardwareIcon category={ast.category} iconUrl={ast.icon_url} alt={ast.model || ast.asset_tag} className="w-4 h-4" />
                               </div>
                               <div>
                                 <div className="flex items-center gap-1">
-                                  <span className="font-mono font-bold text-slate-900 text-xs">
+                                  <span className="font-mono font-bold text-slate-900 text-xs group-hover/asset:text-[#5B4FE9] transition-colors">
                                     {ast.asset_tag}
                                   </span>
                                   <CopyButton value={ast.asset_tag} label="tag" />
@@ -1390,9 +1428,49 @@ export const UsersDiagramView: React.FC = () => {
 
                           {/* Acciones */}
                           <td className="py-3 px-5 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
+                            <div className="flex items-center justify-end gap-1">
+                              {onOpenAsset && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenAsset(ast)}
+                                  aria-label={`Ver información de ${ast.asset_tag}`}
+                                  className="p-1.5 text-slate-500 hover:text-[#5B4FE9] hover:bg-[#F3F2FF] rounded-lg transition"
+                                  title="Ver Información del Activo"
+                                >
+                                  <Eye weight="duotone" className="w-4 h-4" />
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => setBarcodeModalAsset(ast)}
+                                aria-label={`Código de barras de ${ast.asset_tag}`}
+                                className="p-1.5 text-slate-500 hover:text-[#5B4FE9] hover:bg-[#F3F2FF] rounded-lg transition"
+                                title="Imprimir Código de Barras"
+                              >
+                                <Barcode weight="duotone" className="w-4 h-4" />
+                              </button>
+
+                              {onOpenMaintenance && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onOpenMaintenance({
+                                      ...ast,
+                                      assigned_to_name: ast.assigned_to_name || currentUser.full_name,
+                                    })
+                                  }
+                                  aria-label={`Mantenimiento de ${ast.asset_tag}`}
+                                  className="p-1.5 text-slate-500 hover:text-[#5B4FE9] hover:bg-[#F3F2FF] rounded-lg transition"
+                                  title="Enviar a Mantenimiento / Reparación"
+                                >
+                                  <Wrench weight="duotone" className="w-4 h-4" />
+                                </button>
+                              )}
+
                               {/* Editar activo */}
                               <button
+                                type="button"
                                 onClick={() => setEditingAsset(ast)}
                                 className="inline-flex items-center gap-1 bg-white hover:bg-sky-50 text-sky-700 border border-sky-200 font-bold text-xs px-2.5 py-1.5 rounded-lg shadow-xs transition"
                                 title="Editar características, modelo, serie o equipo padre"
@@ -1403,6 +1481,7 @@ export const UsersDiagramView: React.FC = () => {
 
                               {/* Imprimir en Brother PT-D410 */}
                               <button
+                                type="button"
                                 onClick={() => handlePrintBrother(ast)}
                                 disabled={printingAssetId === ast.id}
                                 className="inline-flex items-center gap-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-xs px-2.5 py-1.5 rounded-lg shadow-xs transition disabled:opacity-50"
@@ -1418,6 +1497,7 @@ export const UsersDiagramView: React.FC = () => {
 
                               {/* Desasignar */}
                               <button
+                                type="button"
                                 onClick={() => handleUnassign(ast)}
                                 className="inline-flex items-center gap-1 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-bold text-xs px-2.5 py-1.5 rounded-lg shadow-xs transition hover:text-rose-700"
                                 title="Desasignar y regresar a stock disponible"
@@ -1666,6 +1746,14 @@ export const UsersDiagramView: React.FC = () => {
             if (selectedUserId) loadUserDetails(selectedUserId);
             loadUsers();
           }}
+        />
+      )}
+
+      {/* Modal Código de Barras */}
+      {barcodeModalAsset && (
+        <BarcodeStickerModal
+          asset={barcodeModalAsset}
+          onClose={() => setBarcodeModalAsset(null)}
         />
       )}
     </div>

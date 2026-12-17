@@ -346,8 +346,28 @@ export const App: React.FC = () => {
               }}
             />
           )}
-          {currentView === 'users' && <UsersDiagramView />}
-          {currentView === 'workstations' && <WorkstationsView />}
+          {currentView === 'users' && (
+            <UsersDiagramView
+              initialUserId={selectedUserIdNav}
+              navNonce={navNonce}
+              onOpenAsset={(asset) => navigateTo('assets', { assetFilters: { assetId: asset.id } })}
+              onOpenMaintenance={(asset) => {
+                setMaintenancePrefillAsset(asset);
+                navigateTo('maintenance');
+              }}
+            />
+          )}
+          {currentView === 'workstations' && (
+            <WorkstationsView
+              initialWorkstationId={selectedWorkstationIdNav}
+              navNonce={navNonce}
+              onOpenAsset={(asset) => navigateTo('assets', { assetFilters: { assetId: asset.id } })}
+              onOpenMaintenance={(asset) => {
+                setMaintenancePrefillAsset(asset);
+                navigateTo('maintenance');
+              }}
+            />
+          )}
           {currentView === 'departments' && <DepartmentsView />}
           {currentView === 'consumables' && <ConsumablesView />}
           {currentView === 'maintenance' && (

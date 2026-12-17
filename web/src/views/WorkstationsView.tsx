@@ -36,6 +36,8 @@ import {
   LinkBreak,
   GitBranch,
   ListBullets,
+  Wrench,
+  Barcode,
 } from '@phosphor-icons/react';
 import { api } from '../api';
 import {
@@ -48,6 +50,7 @@ import {
 import { HardwareIcon, BrandTag } from '../components/HardwareIcon';
 import { CopyButton } from '../components/CopyButton';
 import { AssetFormModal } from '../components/AssetFormModal';
+import { BarcodeStickerModal } from '../components/BarcodeStickerModal';
 
 const ENROLLMENT_OPTIONS = [
   'Intune / Autopilot',
@@ -166,8 +169,20 @@ const getWorkstationIdFromPath = (): string | null => {
   return null;
 };
 
-export const WorkstationsView: React.FC = () => {
-  const [selectedWsId, setSelectedWsId] = useState<string | null>(() => getWorkstationIdFromPath());
+interface WorkstationsViewProps {
+  initialWorkstationId?: string | null;
+  navNonce?: number;
+  onOpenMaintenance?: (asset: Asset) => void;
+  onOpenAsset?: (asset: Asset) => void;
+}
+
+export const WorkstationsView: React.FC<WorkstationsViewProps> = ({
+  initialWorkstationId,
+  navNonce,
+  onOpenMaintenance,
+  onOpenAsset,
+}) => {
+  const [selectedWsId, setSelectedWsId] = useState<string | null>(() => initialWorkstationId ?? getWorkstationIdFromPath());
 
   const selectWorkstation = (wsId: string | null) => {
     setSelectedWsId(wsId);
@@ -176,6 +191,12 @@ export const WorkstationsView: React.FC = () => {
       window.history.pushState({ view: 'workstations', wsId }, '', targetPath);
     }
   };
+
+  useEffect(() => {
+    if (navNonce !== undefined) {
+      setSelectedWsId(initialWorkstationId ?? getWorkstationIdFromPath());
+    }
+  }, [initialWorkstationId, navNonce]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -233,8 +254,9 @@ export const WorkstationsView: React.FC = () => {
   const [assigningId, setAssigningId] = useState<string | null>(null);
   const [assignMsg, setAssignMsg] = useState<string | null>(null);
 
-  // Modal Editar Activo desde la Workstation
+  // Modal Editar Activo / Código de Barras desde la Workstation
   const [editingAsset, setEditingAsset] = useState<Asset | null>(null);
+  const [barcodeModalAsset, setBarcodeModalAsset] = useState<Asset | null>(null);
   const [usersForAssetModal, setUsersForAssetModal] = useState<any[]>([]);
 
   useEffect(() => {
@@ -1169,13 +1191,32 @@ export const WorkstationsView: React.FC = () => {
                 {filteredWsAssets.map((a) => (
                   <tr key={a.id} className="group hover:bg-[#F8FAFC] transition">
                     <td className="sticky left-0 z-10 bg-white group-hover:bg-[#F8FAFC] py-3 pl-5 pr-4 border-r border-slate-100 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)]">
-                      <div className="flex items-center gap-2.5 min-w-[200px]">
-                        <div className="w-8 h-8 rounded-xl bg-[#F6F7FB] border border-[#E6E8F0] flex items-center justify-center shrink-0 overflow-hidden">
+                      <div
+                        onClick={onOpenAsset ? () => onOpenAsset(a) : undefined}
+                        role={onOpenAsset ? 'button' : undefined}
+                        tabIndex={onOpenAsset ? 0 : undefined}
+                        onKeyDown={
+                          onOpenAsset
+                            ? (e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  onOpenAsset(a);
+                                }
+                              }
+                            : undefined
+                        }
+                        className={`flex items-center gap-2.5 min-w-[200px] ${
+                          onOpenAsset ? 'cursor-pointer group/asset' : ''
+                        }`}
+                      >
+                        <div className="w-8 h-8 rounded-xl bg-[#F6F7FB] border border-[#E6E8F0] flex items-center justify-center shrink-0 overflow-hidden group-hover/asset:border-[#C7D2FE]">
                           <HardwareIcon category={a.category} iconUrl={a.icon_url} alt={a.model || a.asset_tag} className="w-4 h-4" />
                         </div>
                         <div>
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono font-bold text-slate-900">{a.asset_tag}</span>
+                            <span className="font-mono font-bold text-slate-900 group-hover/asset:text-[#5B4FE9] transition-colors">
+                              {a.asset_tag}
+                            </span>
                             <CopyButton value={a.asset_tag} label="tag" />
                           </div>
                           <div className="text-[10px] font-bold uppercase text-slate-500">{a.category}</div>
@@ -1211,6 +1252,37 @@ export const WorkstationsView: React.FC = () => {
                     </td>
                     <td className="py-3 pl-4 pr-5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
+                        {onOpenAsset && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenAsset(a)}
+                            aria-label={`Ver información de ${a.asset_tag}`}
+                            className="p-1.5 rounded-lg border border-[#E6E8F0] hover:bg-[#F3F2FF] text-slate-600 hover:text-[#5B4FE9] transition"
+                            title="Ver Información del Activo"
+                          >
+                            <Eye weight="duotone" className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setBarcodeModalAsset(a)}
+                          aria-label={`Código de barras de ${a.asset_tag}`}
+                          className="p-1.5 rounded-lg border border-[#E6E8F0] hover:bg-[#F3F2FF] text-slate-600 hover:text-[#5B4FE9] transition"
+                          title="Imprimir Código de Barras"
+                        >
+                          <Barcode weight="duotone" className="w-3.5 h-3.5" />
+                        </button>
+                        {onOpenMaintenance && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenMaintenance(a)}
+                            aria-label={`Mantenimiento de ${a.asset_tag}`}
+                            className="p-1.5 rounded-lg border border-[#E6E8F0] hover:bg-[#F3F2FF] text-slate-600 hover:text-[#5B4FE9] transition"
+                            title="Enviar a Mantenimiento / Reparación"
+                          >
+                            <Wrench weight="duotone" className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={printingAssetId === a.id}
@@ -1284,6 +1356,12 @@ export const WorkstationsView: React.FC = () => {
             if (selectedWsId) loadWorkstationDetails(selectedWsId);
             loadWorkstations();
           }}
+        />
+      )}
+      {barcodeModalAsset && (
+        <BarcodeStickerModal
+          asset={barcodeModalAsset}
+          onClose={() => setBarcodeModalAsset(null)}
         />
       )}
     </div>
