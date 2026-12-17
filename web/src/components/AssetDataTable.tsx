@@ -112,7 +112,7 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
   const [page, setPage] = useState(1);
 
   const uniqueCategories = useMemo(() => {
-    const set = new Set(assets.map((a) => a.category).filter(Boolean));
+    const set = new Set<string>(assets.map((a) => a.category).filter(Boolean));
     if (categoryFilter) set.add(categoryFilter);
     return Array.from(set).sort();
   }, [assets, categoryFilter]);
