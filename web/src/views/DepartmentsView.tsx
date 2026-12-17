@@ -27,8 +27,10 @@ import {
   X,
   Check,
   WarningCircle as AlertCircle,
+  Wrench,
 } from '@phosphor-icons/react';
 import { HardwareIcon } from '../components/HardwareIcon';
+import { NavView } from '../components/Sidebar';
 import { AssetDataTable } from '../components/AssetDataTable';
 import { CopyButton } from '../components/CopyButton';
 import { api } from '../api';
@@ -37,6 +39,7 @@ import {
   DepartmentDiagramResponse,
   DepartmentSummary,
   LocationType,
+  NavigationOptions,
 } from '../types';
 import { AssetFormModal } from '../components/AssetFormModal';
 
@@ -149,13 +152,27 @@ const getDeptFromPath = (): string | null => {
   return null;
 };
 
-export const DepartmentsView: React.FC = () => {
+interface DepartmentsViewProps {
+  initialDepartment?: string | null;
+  navNonce?: number;
+  onOpenMaintenance?: (asset: Asset) => void;
+  onOpenAsset?: (asset: Asset) => void;
+  onNavigate?: (view: NavView, opts?: NavigationOptions) => void;
+}
+
+export const DepartmentsView: React.FC<DepartmentsViewProps> = ({
+  initialDepartment,
+  navNonce,
+  onOpenMaintenance,
+  onOpenAsset,
+  onNavigate,
+}) => {
   const [summaries, setSummaries] = useState<DepartmentSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'SITES' | 'SPACES' | 'DEPTS'>('ALL');
 
-  const [selectedDept, setSelectedDept] = useState<string | null>(() => getDeptFromPath());
+  const [selectedDept, setSelectedDept] = useState<string | null>(() => initialDepartment ?? getDeptFromPath());
 
   const selectDept = (deptName: string | null) => {
     setSelectedDept(deptName);
@@ -164,6 +181,12 @@ export const DepartmentsView: React.FC = () => {
       window.history.pushState({ view: 'departments', dept: deptName }, '', targetPath);
     }
   };
+
+  useEffect(() => {
+    if (navNonce !== undefined) {
+      setSelectedDept(initialDepartment ?? getDeptFromPath());
+    }
+  }, [initialDepartment, navNonce]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -1050,8 +1073,31 @@ export const DepartmentsView: React.FC = () => {
             assets={diagramData.direct_assets}
             defaultColumns={['category', 'serial_number', 'status', 'last_audited_at']}
             emptyMessage={`No hay equipos asignados directamente sin persona en ${diagramData.department}.`}
+            onSelectAsset={onOpenAsset}
             renderActions={(a) => (
               <>
+                {onOpenAsset && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenAsset(a)}
+                    aria-label={`Ver información de ${a.asset_tag}`}
+                    className="p-1.5 text-slate-500 hover:text-[#5B4FE9] hover:bg-[#F3F2FF] rounded-lg border border-slate-200 transition"
+                    title="Ver Información del Activo"
+                  >
+                    <Eye weight="duotone" className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                {onOpenMaintenance && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenMaintenance(a)}
+                    aria-label={`Mantenimiento de ${a.asset_tag}`}
+                    className="p-1.5 text-slate-500 hover:text-[#5B4FE9] hover:bg-[#F3F2FF] rounded-lg border border-slate-200 transition"
+                    title="Enviar a Mantenimiento / Reparación"
+                  >
+                    <Wrench weight="duotone" className="w-3.5 h-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => handlePrintBrother(a.id, a.asset_tag)}
@@ -1104,7 +1150,18 @@ export const DepartmentsView: React.FC = () => {
                   >
                     <div className="px-5 py-3.5 bg-emerald-50/70 border-b border-emerald-100 flex items-center justify-between">
                       <div>
-                        <div className="text-xs font-bold text-slate-900">{grp.user.full_name}</div>
+                        {onNavigate ? (
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('users', { userId: grp.user.id })}
+                            className="text-xs font-bold text-slate-900 hover:text-[#5B4FE9] hover:underline text-left"
+                            title="Abrir ficha del colaborador"
+                          >
+                            {grp.user.full_name}
+                          </button>
+                        ) : (
+                          <div className="text-xs font-bold text-slate-900">{grp.user.full_name}</div>
+                        )}
                         <div className="text-[11px] font-mono text-slate-500 flex items-center gap-1">
                           <span>{grp.user.employee_code}</span>
                           <CopyButton value={grp.user.employee_code} label="código de empleado" />
@@ -1120,7 +1177,18 @@ export const DepartmentsView: React.FC = () => {
                         <div key={a.id} className="px-5 py-2.5 flex items-center justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex items-center gap-1">
-                              <span className="font-mono font-bold text-slate-800">{a.asset_tag}</span>
+                              {onOpenAsset ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenAsset(a)}
+                                  className="font-mono font-bold text-slate-800 hover:text-[#5B4FE9] hover:underline"
+                                  title="Ver Información del Activo"
+                                >
+                                  {a.asset_tag}
+                                </button>
+                              ) : (
+                                <span className="font-mono font-bold text-slate-800">{a.asset_tag}</span>
+                              )}
                               <CopyButton value={a.asset_tag} label="tag" />
                               <span className="text-slate-400 mx-0.5">•</span>
                               <span className="font-semibold text-slate-700">{a.category}</span>
@@ -1132,13 +1200,41 @@ export const DepartmentsView: React.FC = () => {
                               <CopyButton value={a.serial_number} label="número de serie" />
                             </div>
                           </div>
-                          <button
-                            onClick={() => setEditingAsset(a)}
-                            className="p-1.5 text-slate-500 hover:text-amber-700 hover:bg-amber-50 rounded-lg"
-                            title="Editar equipo"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {onOpenAsset && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenAsset(a)}
+                                className="p-1.5 text-slate-500 hover:text-[#5B4FE9] hover:bg-[#F3F2FF] rounded-lg transition"
+                                title="Ver Información del Activo"
+                              >
+                                <Eye weight="duotone" className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {onOpenMaintenance && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onOpenMaintenance({
+                                    ...a,
+                                    assigned_to_name: grp.user.full_name,
+                                  })
+                                }
+                                className="p-1.5 text-slate-500 hover:text-[#5B4FE9] hover:bg-[#F3F2FF] rounded-lg transition"
+                                title="Enviar a Mantenimiento / Reparación"
+                              >
+                                <Wrench weight="duotone" className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setEditingAsset(a)}
+                              className="p-1.5 text-slate-500 hover:text-amber-700 hover:bg-amber-50 rounded-lg"
+                              title="Editar equipo"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>

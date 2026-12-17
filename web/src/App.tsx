@@ -368,7 +368,18 @@ export const App: React.FC = () => {
               }}
             />
           )}
-          {currentView === 'departments' && <DepartmentsView />}
+          {currentView === 'departments' && (
+            <DepartmentsView
+              initialDepartment={selectedDeptNav}
+              navNonce={navNonce}
+              onNavigate={navigateTo}
+              onOpenAsset={(asset) => navigateTo('assets', { assetFilters: { assetId: asset.id } })}
+              onOpenMaintenance={(asset) => {
+                setMaintenancePrefillAsset(asset);
+                navigateTo('maintenance');
+              }}
+            />
+          )}
           {currentView === 'consumables' && <ConsumablesView />}
           {currentView === 'maintenance' && (
             <MaintenanceView
