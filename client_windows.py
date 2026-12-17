@@ -39,12 +39,22 @@ def build_label_fields(asset):
     }
 
 
+def extract_auth_headers(handler):
+    headers = {}
+    for key in ("Cookie", "Authorization"):
+        val = handler.headers.get(key)
+        if val:
+            headers[key] = val
+    return headers
+
+
 def handle_local_brother_batch(handler, body_bytes):
     tmp_path = None
     try:
         parsed = urllib.parse.urlparse(handler.path)
         qs = urllib.parse.parse_qs(parsed.query)
         printer_name = qs.get("printer", ["Brother PT-D410"])[0]
+        auth_headers = extract_auth_headers(handler)
 
         payload = json.loads((body_bytes or b"{}").decode("utf-8"))
         asset_ids = payload.get("asset_ids") or []
@@ -55,7 +65,8 @@ def handle_local_brother_batch(handler, body_bytes):
         labels = []
         for aid in asset_ids:
             asset_url = f"{REMOTE_URL}/api/assets/{urllib.parse.quote(str(aid))}"
-            with urllib.request.urlopen(asset_url, timeout=10) as resp:
+            req = urllib.request.Request(asset_url, headers=auth_headers)
+            with urllib.request.urlopen(req, timeout=10) as resp:
                 asset = json.loads(resp.read().decode("utf-8"))
                 labels.append(build_label_fields(asset))
 
@@ -110,9 +121,11 @@ def handle_local_brother_print(handler, asset_id):
         parsed = urllib.parse.urlparse(handler.path)
         qs = urllib.parse.parse_qs(parsed.query)
         printer_name = qs.get("printer", ["Brother PT-D410"])[0]
+        auth_headers = extract_auth_headers(handler)
 
         asset_url = f"{REMOTE_URL}/api/assets/{urllib.parse.quote(asset_id)}"
-        with urllib.request.urlopen(asset_url, timeout=10) as resp:
+        req = urllib.request.Request(asset_url, headers=auth_headers)
+        with urllib.request.urlopen(req, timeout=10) as resp:
             asset = json.loads(resp.read().decode("utf-8"))
 
         fields = build_label_fields(asset)

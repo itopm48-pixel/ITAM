@@ -19,9 +19,10 @@ import { CopyButton } from '../components/CopyButton';
 interface DashboardViewProps {
   onNavigate: (view: NavView) => void;
   onOpenScanner: () => void;
+  userName?: string;
 }
 
-export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onOpenScanner }) => {
+export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onOpenScanner, userName }) => {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [recentAssigned, setRecentAssigned] = useState<Asset[]>([]);
@@ -100,7 +101,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onOpen
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-            Bienvenido, Carlos
+            Bienvenido, {userName || 'Usuario'}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
             Control de infraestructura de TI, ubicaciones en San Juan del Río y resguardo de equipos.
@@ -402,8 +403,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onOpen
                     >
                       <td className="py-3 pr-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-lg bg-[#F6F7FB] border border-[#E6E8F0] flex items-center justify-center shrink-0">
-                            <HardwareIcon category={item.category} className="w-4 h-4" />
+                          <div className="w-8 h-8 rounded-lg bg-[#F6F7FB] border border-[#E6E8F0] flex items-center justify-center shrink-0 overflow-hidden">
+                            <HardwareIcon category={item.category} iconUrl={item.icon_url} alt={item.model || item.asset_tag} className="w-4 h-4" />
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">

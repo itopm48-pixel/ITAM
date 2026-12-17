@@ -103,7 +103,7 @@ const StationPCNode = ({ data }: { data: any }) => (
     <Handle type="source" position={Position.Bottom} className="w-3 h-3 !bg-slate-700" />
     <div className="flex items-center justify-between gap-2 mb-1">
       <div className="flex items-center gap-1.5">
-        <Laptop weight="duotone" className="w-4 h-4 text-[#5B4FE9]" />
+        <HardwareIcon category={data.category} iconUrl={data.icon_url} alt={data.model || data.asset_tag} className="w-4 h-4" />
         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
           {data.category}
         </span>
@@ -132,7 +132,7 @@ const StationPeripheralNode = ({ data }: { data: any }) => (
     <Handle type="target" position={Position.Top} className="w-2.5 h-2.5 !bg-slate-400" />
     <div className="flex items-center justify-between gap-2 mb-1">
       <div className="flex items-center gap-1.5">
-        <HardwareIcon category={data.category} className="w-4 h-4" />
+        <HardwareIcon category={data.category} iconUrl={data.icon_url} alt={data.model || data.asset_tag} className="w-4 h-4" />
         <span className="text-[10px] font-bold uppercase text-slate-500">{data.category}</span>
       </div>
       <span className="text-[10px] font-mono font-semibold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded">
@@ -1170,8 +1170,8 @@ export const WorkstationsView: React.FC = () => {
                   <tr key={a.id} className="group hover:bg-[#F8FAFC] transition">
                     <td className="sticky left-0 z-10 bg-white group-hover:bg-[#F8FAFC] py-3 pl-5 pr-4 border-r border-slate-100 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)]">
                       <div className="flex items-center gap-2.5 min-w-[200px]">
-                        <div className="w-8 h-8 rounded-xl bg-[#F6F7FB] border border-[#E6E8F0] flex items-center justify-center shrink-0">
-                          <HardwareIcon category={a.category} className="w-4 h-4" />
+                        <div className="w-8 h-8 rounded-xl bg-[#F6F7FB] border border-[#E6E8F0] flex items-center justify-center shrink-0 overflow-hidden">
+                          <HardwareIcon category={a.category} iconUrl={a.icon_url} alt={a.model || a.asset_tag} className="w-4 h-4" />
                         </div>
                         <div>
                           <div className="flex items-center gap-1.5">
@@ -1489,8 +1489,8 @@ export const WorkstationsView: React.FC = () => {
             {filteredStockAssets.slice(0, 80).map((a) => (
               <div key={a.id} className="px-6 py-3 flex items-center justify-between gap-4 hover:bg-slate-50 text-xs">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-[#F6F7FB] border border-[#E6E8F0] flex items-center justify-center shrink-0">
-                    <HardwareIcon category={a.category} className="w-4 h-4" />
+                  <div className="w-8 h-8 rounded-lg bg-[#F6F7FB] border border-[#E6E8F0] flex items-center justify-center shrink-0 overflow-hidden">
+                    <HardwareIcon category={a.category} iconUrl={a.icon_url} alt={a.model || a.asset_tag} className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">

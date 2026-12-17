@@ -190,3 +190,35 @@ CREATE TABLE IF NOT EXISTS workstations (
 
 CREATE INDEX IF NOT EXISTS idx_workstations_code ON workstations(code);
 CREATE INDEX IF NOT EXISTS idx_workstations_department ON workstations(department);
+
+-- Cuentas de Acceso y Control de Permisos (RBAC)
+CREATE TABLE IF NOT EXISTS auth_accounts (
+    id TEXT PRIMARY KEY,
+    username TEXT UNIQUE NOT NULL,
+    full_name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK(role IN ('ADMIN', 'OPERATOR', 'VIEWER')) DEFAULT 'VIEWER',
+    allowed_views TEXT NOT NULL DEFAULT '[]',
+    can_create INTEGER NOT NULL DEFAULT 0,
+    can_edit INTEGER NOT NULL DEFAULT 0,
+    can_delete INTEGER NOT NULL DEFAULT 0,
+    department_scope TEXT NOT NULL DEFAULT '',
+    location_scope TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
+    last_login_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_auth_accounts_username ON auth_accounts(username);
+
+-- Sesiones Activas de Login
+CREATE TABLE IF NOT EXISTS auth_sessions (
+    token TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES auth_accounts(id) ON DELETE CASCADE,
+    expires_at DATETIME NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_auth_sessions_account ON auth_sessions(account_id);
+CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires ON auth_sessions(expires_at);

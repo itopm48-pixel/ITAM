@@ -49,9 +49,9 @@ func main() {
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{"*"},
 		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token", "Cookie"},
 		ExposedHeaders:   []string{"Link"},
-		AllowCredentials: false,
+		AllowCredentials: true,
 		MaxAge:           300,
 	}))
 
@@ -98,7 +98,7 @@ func main() {
 
 		// Rutas de API REST
 		r.Route("/api", func(api chi.Router) {
-		// Health check y estado del sistema
+		// Health check y estado del sistema (público)
 		api.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 			handlers.JSONResponse(w, http.StatusOK, map[string]interface{}{
 				"status":    "healthy",
@@ -109,17 +109,40 @@ func main() {
 			})
 		})
 
+		// Rutas públicas de autenticación
+		api.Route("/auth", func(authRouter chi.Router) {
+			authRouter.Post("/login", appHandler.Login)
+			authRouter.Post("/logout", appHandler.Logout)
+			authRouter.Get("/me", appHandler.Me)
+		})
+
+		// Rutas protegidas por sesión y control de permisos (RBAC)
+		api.Group(func(priv chi.Router) {
+			priv.Use(appHandler.RequireAuth)
+			priv.Use(appHandler.RequirePermission)
+
+			priv.Post("/auth/change-password", appHandler.ChangePassword)
+
+			// Gestión de cuentas de acceso (solo ADMIN)
+			priv.Route("/auth/accounts", func(acc chi.Router) {
+				acc.Use(appHandler.RequireAdmin)
+				acc.Get("/", appHandler.ListAuthAccounts)
+				acc.Post("/", appHandler.CreateAuthAccount)
+				acc.Put("/{id}", appHandler.UpdateAuthAccount)
+				acc.Delete("/{id}", appHandler.DeleteAuthAccount)
+			})
+
 		// Dashboard KPIs y Centro de Alertas
-		api.Get("/stats", appHandler.GetStats)
-		api.Get("/alerts", appHandler.GetAlerts)
-		api.Get("/departments", appHandler.ListDepartments)
-		api.Post("/departments", appHandler.CreateDepartment)
-		api.Get("/departments/summary", appHandler.ListDepartmentSummaries)
-		api.Get("/departments/{name}/diagram", appHandler.GetDepartmentDiagram)
-		api.Delete("/departments/{name}", appHandler.DeleteDepartment)
+		priv.Get("/stats", appHandler.GetStats)
+		priv.Get("/alerts", appHandler.GetAlerts)
+		priv.Get("/departments", appHandler.ListDepartments)
+		priv.Post("/departments", appHandler.CreateDepartment)
+		priv.Get("/departments/summary", appHandler.ListDepartmentSummaries)
+		priv.Get("/departments/{name}/diagram", appHandler.GetDepartmentDiagram)
+		priv.Delete("/departments/{name}", appHandler.DeleteDepartment)
 
 		// Gestión de Usuarios
-		api.Route("/users", func(u chi.Router) {
+		priv.Route("/users", func(u chi.Router) {
 			u.Get("/", appHandler.ListUsers)
 			u.Post("/", appHandler.CreateUser)
 			u.Get("/{id}", appHandler.GetUser)
@@ -130,13 +153,18 @@ func main() {
 		})
 
 		// Gestión de Activos (Assets)
-		api.Route("/assets", func(a chi.Router) {
+		priv.Route("/assets", func(a chi.Router) {
 			a.Get("/", appHandler.ListAssets)
 			a.Get("/next-tag", appHandler.GetNextAssetTag)
 			a.Post("/", appHandler.CreateAsset)
 			a.Get("/{id}", appHandler.GetAsset)
 			a.Put("/{id}", appHandler.UpdateAsset)
 			a.Delete("/{id}", appHandler.DeleteAsset)
+			a.Put("/{id}/invoice", appHandler.UpdateAssetInvoice)
+			a.Post("/{id}/invoice-file", appHandler.UploadAssetInvoiceFile)
+			a.Get("/invoice-file/{filename}", appHandler.ServeAssetInvoiceFile)
+			a.Post("/{id}/icon", appHandler.UploadAssetIcon)
+			a.Get("/icon-file/{filename}", appHandler.ServeAssetIconFile)
 			a.Get("/{id}/history", appHandler.GetAssetHistory)
 			a.Get("/tag/{tag}", appHandler.GetAssetByTag)
 
@@ -149,20 +177,20 @@ func main() {
 		})
 
 		// Responsivas y Carga de Documentos
-		api.Route("/responsivas", func(resp chi.Router) {
+		priv.Route("/responsivas", func(resp chi.Router) {
 			resp.Post("/upload", appHandler.UploadSignedResponsiva)
 			resp.Get("/file/{filename}", appHandler.ServeResponsivaFile)
 			resp.Get("/pending", appHandler.ListPendingResponsivas)
 		})
 
 		// Centro de Discrepancias
-		api.Route("/discrepancies", func(disc chi.Router) {
+		priv.Route("/discrepancies", func(disc chi.Router) {
 			disc.Get("/", appHandler.ListAllDiscrepancies)
 			disc.Post("/{id}/resolve", appHandler.ResolveDiscrepancy)
 		})
 
 		// Campañas de Auditoría y Conciliación Físico vs. Lógico
-		api.Route("/audits", func(aud chi.Router) {
+		priv.Route("/audits", func(aud chi.Router) {
 			aud.Get("/campaigns", appHandler.ListCampaigns)
 			aud.Post("/campaigns", appHandler.CreateCampaign)
 			aud.Get("/campaigns/{id}", appHandler.GetCampaign)
@@ -180,7 +208,7 @@ func main() {
 		})
 
 		// Consumibles de Impresoras (Tóners, Cartuchos, Cintas)
-		api.Route("/consumables", func(c chi.Router) {
+		priv.Route("/consumables", func(c chi.Router) {
 			c.Get("/", appHandler.ListConsumables)
 			c.Post("/", appHandler.CreateConsumable)
 			c.Get("/movements", appHandler.ListConsumableMovements)
@@ -190,7 +218,7 @@ func main() {
 		})
 
 		// Mantenimiento y Reparaciones de TI
-		api.Route("/maintenance", func(m chi.Router) {
+		priv.Route("/maintenance", func(m chi.Router) {
 			m.Get("/", appHandler.ListMaintenanceRecords)
 			m.Post("/", appHandler.CreateMaintenanceRecord)
 			m.Put("/{id}", appHandler.UpdateMaintenanceRecord)
@@ -198,7 +226,7 @@ func main() {
 		})
 
 		// Workstations (Estaciones de Trabajo)
-		api.Route("/workstations", func(ws chi.Router) {
+		priv.Route("/workstations", func(ws chi.Router) {
 			ws.Get("/", appHandler.ListWorkstations)
 			ws.Post("/", appHandler.CreateWorkstation)
 			ws.Get("/{id}", appHandler.GetWorkstation)
@@ -208,6 +236,7 @@ func main() {
 			ws.Post("/{id}/assign", appHandler.AssignAssetToWorkstation)
 			ws.Post("/{id}/unassign", appHandler.UnassignAssetFromWorkstation)
 		})
+		}) // fin priv group
 	})
 	}
 

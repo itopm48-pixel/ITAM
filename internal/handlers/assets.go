@@ -4,7 +4,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -30,7 +33,11 @@ func (h *AppHandler) ListAssets(w http.ResponseWriter, r *http.Request) {
 		       a.parent_asset_id, p.asset_tag AS parent_asset_tag,
 		       a.location, COALESCE(a.department, '') AS department,
 		       COALESCE(a.ip_address, '') AS ip_address, COALESCE(a.mac_address, '') AS mac_address,
-		       a.specs, a.warranty_expiry, a.last_audited_at, a.created_at
+		       a.specs, a.warranty_expiry, a.last_audited_at,
+		       COALESCE(a.invoice_number, ''), COALESCE(a.invoice_url, ''), COALESCE(a.invoice_file_url, ''),
+		       COALESCE(a.invoice_date, ''), COALESCE(a.invoice_vendor, ''), COALESCE(a.invoice_amount, 0),
+		       COALESCE(a.invoice_currency, 'MXN'), COALESCE(a.invoice_notes, ''),
+		       COALESCE(a.icon_url, ''), a.created_at
 		FROM assets a
 		LEFT JOIN users u ON a.assigned_to_user_id = u.id
 		LEFT JOIN workstations w ON a.assigned_to_workstation_id = w.id
@@ -40,9 +47,9 @@ func (h *AppHandler) ListAssets(w http.ResponseWriter, r *http.Request) {
 	args := []interface{}{}
 
 	if search != "" {
-		query += " AND (a.asset_tag LIKE ? OR a.serial_number LIKE ? OR a.brand LIKE ? OR a.model LIKE ? OR a.ip_address LIKE ? OR a.mac_address LIKE ? OR w.name LIKE ? OR w.code LIKE ?)"
+		query += " AND (a.asset_tag LIKE ? OR a.serial_number LIKE ? OR a.brand LIKE ? OR a.model LIKE ? OR a.ip_address LIKE ? OR a.mac_address LIKE ? OR w.name LIKE ? OR w.code LIKE ? OR COALESCE(a.invoice_number, '') LIKE ? OR COALESCE(a.invoice_vendor, '') LIKE ?)"
 		pattern := "%" + search + "%"
-		args = append(args, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern)
+		args = append(args, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern)
 	}
 
 	if category != "" {
@@ -89,7 +96,9 @@ func (h *AppHandler) ListAssets(w http.ResponseWriter, r *http.Request) {
 			&a.AssignedToUserID, &a.AssignedToName,
 			&a.AssignedToWorkstationID, &a.AssignedToWorkstationName,
 			&a.ParentAssetID, &a.ParentAssetTag,
-			&a.Location, &a.Department, &a.IPAddress, &a.MACAddress, &specsStr, &a.WarrantyExpiry, &lastAuditedStr, &a.CreatedAt,
+			&a.Location, &a.Department, &a.IPAddress, &a.MACAddress, &specsStr, &a.WarrantyExpiry, &lastAuditedStr,
+			&a.InvoiceNumber, &a.InvoiceURL, &a.InvoiceFileURL, &a.InvoiceDate, &a.InvoiceVendor, &a.InvoiceAmount, &a.InvoiceCurrency, &a.InvoiceNotes,
+			&a.IconURL, &a.CreatedAt,
 		); err != nil {
 			ErrorResponse(w, http.StatusInternalServerError, "Error al escanear activo: "+err.Error())
 			return
@@ -122,7 +131,11 @@ func (h *AppHandler) getAssetByIDOrTag(w http.ResponseWriter, whereClause string
 		       a.parent_asset_id, p.asset_tag AS parent_asset_tag,
 		       a.location, COALESCE(a.department, '') AS department,
 		       COALESCE(a.ip_address, '') AS ip_address, COALESCE(a.mac_address, '') AS mac_address,
-		       a.specs, a.warranty_expiry, a.last_audited_at, a.created_at
+		       a.specs, a.warranty_expiry, a.last_audited_at,
+		       COALESCE(a.invoice_number, ''), COALESCE(a.invoice_url, ''), COALESCE(a.invoice_file_url, ''),
+		       COALESCE(a.invoice_date, ''), COALESCE(a.invoice_vendor, ''), COALESCE(a.invoice_amount, 0),
+		       COALESCE(a.invoice_currency, 'MXN'), COALESCE(a.invoice_notes, ''),
+		       COALESCE(a.icon_url, ''), a.created_at
 		FROM assets a
 		LEFT JOIN users u ON a.assigned_to_user_id = u.id
 		LEFT JOIN workstations w ON a.assigned_to_workstation_id = w.id
@@ -138,7 +151,9 @@ func (h *AppHandler) getAssetByIDOrTag(w http.ResponseWriter, whereClause string
 		&a.AssignedToUserID, &a.AssignedToName,
 		&a.AssignedToWorkstationID, &a.AssignedToWorkstationName,
 		&a.ParentAssetID, &a.ParentAssetTag,
-		&a.Location, &a.Department, &a.IPAddress, &a.MACAddress, &specsStr, &a.WarrantyExpiry, &lastAuditedStr, &a.CreatedAt,
+		&a.Location, &a.Department, &a.IPAddress, &a.MACAddress, &specsStr, &a.WarrantyExpiry, &lastAuditedStr,
+		&a.InvoiceNumber, &a.InvoiceURL, &a.InvoiceFileURL, &a.InvoiceDate, &a.InvoiceVendor, &a.InvoiceAmount, &a.InvoiceCurrency, &a.InvoiceNotes,
+		&a.IconURL, &a.CreatedAt,
 	)
 
 	if err == sql.ErrNoRows {
@@ -154,7 +169,7 @@ func (h *AppHandler) getAssetByIDOrTag(w http.ResponseWriter, whereClause string
 	// Obtener activos hijos (satélites conectados a este activo)
 	childRows, err := h.DB.Query(`
 		SELECT id, asset_tag, serial_number, category, brand, model, status, location, COALESCE(department, ''),
-		       COALESCE(ip_address, ''), COALESCE(mac_address, ''), specs
+		       COALESCE(ip_address, ''), COALESCE(mac_address, ''), specs, COALESCE(icon_url, '')
 		FROM assets
 		WHERE parent_asset_id = ?
 	`, a.ID)
@@ -164,7 +179,7 @@ func (h *AppHandler) getAssetByIDOrTag(w http.ResponseWriter, whereClause string
 		for childRows.Next() {
 			var ch models.Asset
 			var chSpecs string
-			if err := childRows.Scan(&ch.ID, &ch.AssetTag, &ch.SerialNumber, &ch.Category, &ch.Brand, &ch.Model, &ch.Status, &ch.Location, &ch.Department, &ch.IPAddress, &ch.MACAddress, &chSpecs); err == nil {
+			if err := childRows.Scan(&ch.ID, &ch.AssetTag, &ch.SerialNumber, &ch.Category, &ch.Brand, &ch.Model, &ch.Status, &ch.Location, &ch.Department, &ch.IPAddress, &ch.MACAddress, &chSpecs, &ch.IconURL); err == nil {
 				ch.Specs = json.RawMessage(chSpecs)
 				a.Children = append(a.Children, ch)
 			}
@@ -306,14 +321,31 @@ func (h *AppHandler) CreateAsset(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 
+	var inheritedIconURL string
+	if strings.TrimSpace(req.Model) != "" {
+		if strings.TrimSpace(req.Brand) != "" {
+			_ = h.DB.QueryRow(`
+				SELECT COALESCE(icon_url, '') FROM assets
+				WHERE LOWER(TRIM(brand)) = LOWER(TRIM(?)) AND LOWER(TRIM(model)) = LOWER(TRIM(?)) AND COALESCE(icon_url, '') != ''
+				LIMIT 1
+			`, req.Brand, req.Model).Scan(&inheritedIconURL)
+		} else {
+			_ = h.DB.QueryRow(`
+				SELECT COALESCE(icon_url, '') FROM assets
+				WHERE LOWER(TRIM(model)) = LOWER(TRIM(?)) AND COALESCE(icon_url, '') != ''
+				LIMIT 1
+			`, req.Model).Scan(&inheritedIconURL)
+		}
+	}
+
 	_, err = tx.Exec(`
 		INSERT INTO assets (id, asset_tag, serial_number, category, brand, model, status,
-		                    assigned_to_user_id, assigned_to_workstation_id, parent_asset_id, location, department, ip_address, mac_address, specs, warranty_expiry)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		                    assigned_to_user_id, assigned_to_workstation_id, parent_asset_id, location, department, ip_address, mac_address, specs, warranty_expiry, icon_url)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, newID, req.AssetTag, req.SerialNumber, req.Category, req.Brand, req.Model, req.Status,
 		req.AssignedToUserID, req.AssignedToWorkstationID, req.ParentAssetID, req.Location, req.Department,
 		strings.TrimSpace(req.IPAddress), strings.ToUpper(strings.TrimSpace(req.MACAddress)),
-		string(req.Specs), req.WarrantyExpiry)
+		string(req.Specs), req.WarrantyExpiry, inheritedIconURL)
 
 	if err != nil {
 		ErrorResponse(w, http.StatusConflict, "Error al crear activo (verifique tags o series duplicadas): "+err.Error())
@@ -828,4 +860,221 @@ func (h *AppHandler) SwapAsset(w http.ResponseWriter, r *http.Request) {
 		"new_asset_id":    req.NewAssetID,
 		"responsiva_url":  fmt.Sprintf("/api/users/%s/responsiva-data", req.UserID),
 	})
+}
+
+// UpdateAssetInvoice vincula o actualiza los metadatos de factura de un activo
+func (h *AppHandler) UpdateAssetInvoice(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	var req models.UpdateAssetInvoiceRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		ErrorResponse(w, http.StatusBadRequest, "Solicitud JSON inválida")
+		return
+	}
+
+	currency := strings.ToUpper(strings.TrimSpace(req.InvoiceCurrency))
+	if currency == "" {
+		currency = "MXN"
+	}
+
+	res, err := h.DB.Exec(`
+		UPDATE assets
+		SET invoice_number = ?, invoice_url = ?, invoice_date = ?, invoice_vendor = ?,
+		    invoice_amount = ?, invoice_currency = ?, invoice_notes = ?
+		WHERE id = ?
+	`, strings.TrimSpace(req.InvoiceNumber), strings.TrimSpace(req.InvoiceURL), strings.TrimSpace(req.InvoiceDate),
+		strings.TrimSpace(req.InvoiceVendor), req.InvoiceAmount, currency, strings.TrimSpace(req.InvoiceNotes), id)
+	if err != nil {
+		ErrorResponse(w, http.StatusInternalServerError, "Error al guardar datos de factura: "+err.Error())
+		return
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		ErrorResponse(w, http.StatusNotFound, "Activo no encontrado")
+		return
+	}
+
+	histID := "his-" + uuid.New().String()[:8]
+	note := fmt.Sprintf("Factura vinculada: %s (%s)", strings.TrimSpace(req.InvoiceNumber), strings.TrimSpace(req.InvoiceVendor))
+	_, _ = h.DB.Exec(`
+		INSERT INTO asset_history (id, asset_id, action_type, notes, responsiva_status)
+		VALUES (?, ?, 'INVOICE_LINKED', ?, 'NOT_REQUIRED')
+	`, histID, id, note)
+
+	h.getAssetByIDOrTag(w, "a.id = ?", id)
+}
+
+// UploadAssetInvoiceFile recibe y almacena un archivo de factura (PDF, XML o imagen) para un activo
+func (h *AppHandler) UploadAssetInvoiceFile(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	var exists int
+	if err := h.DB.QueryRow("SELECT COUNT(*) FROM assets WHERE id = ?", id).Scan(&exists); err != nil || exists == 0 {
+		ErrorResponse(w, http.StatusNotFound, "Activo no encontrado")
+		return
+	}
+
+	if err := r.ParseMultipartForm(15 << 20); err != nil {
+		ErrorResponse(w, http.StatusBadRequest, "El archivo excede el tamaño permitido (máx 15MB)")
+		return
+	}
+
+	file, fileHeader, err := r.FormFile("file")
+	if err != nil {
+		ErrorResponse(w, http.StatusBadRequest, "Archivo no encontrado en el formulario (campo 'file')")
+		return
+	}
+	defer file.Close()
+
+	ext := strings.ToLower(filepath.Ext(fileHeader.Filename))
+	switch ext {
+	case ".pdf", ".xml", ".png", ".jpg", ".jpeg", ".webp":
+	default:
+		ErrorResponse(w, http.StatusBadRequest, "Formato no permitido. Usa PDF, XML o imagen (PNG/JPG/WEBP)")
+		return
+	}
+
+	invoicesDir := filepath.Join(h.UploadsDir, "invoices")
+	if err := os.MkdirAll(invoicesDir, 0755); err != nil {
+		ErrorResponse(w, http.StatusInternalServerError, "No se pudo crear carpeta de facturas: "+err.Error())
+		return
+	}
+
+	safeID := strings.ReplaceAll(filepath.Base(id), " ", "_")
+	cleanFileName := fmt.Sprintf("inv_%s_%d%s", safeID, time.Now().UnixNano(), ext)
+	dstPath := filepath.Join(invoicesDir, cleanFileName)
+
+	dst, err := os.Create(dstPath)
+	if err != nil {
+		ErrorResponse(w, http.StatusInternalServerError, "Error al crear archivo de factura: "+err.Error())
+		return
+	}
+	defer dst.Close()
+
+	if _, err := io.Copy(dst, file); err != nil {
+		ErrorResponse(w, http.StatusInternalServerError, "Error al guardar factura: "+err.Error())
+		return
+	}
+
+	publicFileURL := "/api/assets/invoice-file/" + cleanFileName
+	if _, err := h.DB.Exec(`UPDATE assets SET invoice_file_url = ? WHERE id = ?`, publicFileURL, id); err != nil {
+		ErrorResponse(w, http.StatusInternalServerError, "Error al vincular archivo de factura: "+err.Error())
+		return
+	}
+
+	histID := "his-" + uuid.New().String()[:8]
+	_, _ = h.DB.Exec(`
+		INSERT INTO asset_history (id, asset_id, action_type, notes, responsiva_status)
+		VALUES (?, ?, 'INVOICE_LINKED', ?, 'NOT_REQUIRED')
+	`, histID, id, fmt.Sprintf("Archivo de factura adjuntado: %s", cleanFileName))
+
+	h.getAssetByIDOrTag(w, "a.id = ?", id)
+}
+
+// ServeAssetInvoiceFile sirve un archivo de factura almacenado en disco
+func (h *AppHandler) ServeAssetInvoiceFile(w http.ResponseWriter, r *http.Request) {
+	filename := chi.URLParam(r, "filename")
+	cleanFilename := filepath.Base(filename)
+	filePath := filepath.Join(h.UploadsDir, "invoices", cleanFilename)
+
+	if _, err := os.Stat(filePath); os.IsNotExist(err) {
+		ErrorResponse(w, http.StatusNotFound, "Factura no encontrada")
+		return
+	}
+
+	http.ServeFile(w, r, filePath)
+}
+
+// UploadAssetIcon recibe una imagen de ícono para el activo (y opcionalmente para todo su modelo)
+func (h *AppHandler) UploadAssetIcon(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	var brand, model string
+	err := h.DB.QueryRow("SELECT COALESCE(brand, ''), COALESCE(model, '') FROM assets WHERE id = ?", id).Scan(&brand, &model)
+	if err == sql.ErrNoRows {
+		ErrorResponse(w, http.StatusNotFound, "Activo no encontrado")
+		return
+	} else if err != nil {
+		ErrorResponse(w, http.StatusInternalServerError, "Error consultando activo: "+err.Error())
+		return
+	}
+
+	if err := r.ParseMultipartForm(10 << 20); err != nil {
+		ErrorResponse(w, http.StatusBadRequest, "La imagen excede el tamaño permitido (máx 10MB)")
+		return
+	}
+
+	file, fileHeader, err := r.FormFile("file")
+	if err != nil {
+		ErrorResponse(w, http.StatusBadRequest, "Imagen no encontrada en el formulario (campo 'file')")
+		return
+	}
+	defer file.Close()
+
+	ext := strings.ToLower(filepath.Ext(fileHeader.Filename))
+	switch ext {
+	case ".png", ".jpg", ".jpeg", ".webp":
+	default:
+		ErrorResponse(w, http.StatusBadRequest, "Formato no permitido. Usa PNG, JPG o WEBP")
+		return
+	}
+
+	iconsDir := filepath.Join(h.UploadsDir, "icons")
+	if err := os.MkdirAll(iconsDir, 0755); err != nil {
+		ErrorResponse(w, http.StatusInternalServerError, "No se pudo crear carpeta de íconos: "+err.Error())
+		return
+	}
+
+	safeID := strings.ReplaceAll(filepath.Base(id), " ", "_")
+	cleanFileName := fmt.Sprintf("icon_%s_%d%s", safeID, time.Now().UnixNano(), ext)
+	dstPath := filepath.Join(iconsDir, cleanFileName)
+
+	dst, err := os.Create(dstPath)
+	if err != nil {
+		ErrorResponse(w, http.StatusInternalServerError, "Error al guardar imagen: "+err.Error())
+		return
+	}
+	defer dst.Close()
+
+	if _, err := io.Copy(dst, file); err != nil {
+		ErrorResponse(w, http.StatusInternalServerError, "Error al escribir imagen: "+err.Error())
+		return
+	}
+
+	publicIconURL := "/api/assets/icon-file/" + cleanFileName
+	applyToModel := strings.EqualFold(strings.TrimSpace(r.FormValue("apply_to_model")), "true")
+
+	if applyToModel && strings.TrimSpace(model) != "" {
+		if strings.TrimSpace(brand) != "" {
+			_, err = h.DB.Exec(`
+				UPDATE assets SET icon_url = ?
+				WHERE LOWER(TRIM(brand)) = LOWER(TRIM(?)) AND LOWER(TRIM(model)) = LOWER(TRIM(?))
+			`, publicIconURL, brand, model)
+		} else {
+			_, err = h.DB.Exec(`
+				UPDATE assets SET icon_url = ?
+				WHERE LOWER(TRIM(model)) = LOWER(TRIM(?))
+			`, publicIconURL, model)
+		}
+	} else {
+		_, err = h.DB.Exec(`UPDATE assets SET icon_url = ? WHERE id = ?`, publicIconURL, id)
+	}
+	if err != nil {
+		ErrorResponse(w, http.StatusInternalServerError, "Error al actualizar ícono del activo: "+err.Error())
+		return
+	}
+
+	h.getAssetByIDOrTag(w, "a.id = ?", id)
+}
+
+// ServeAssetIconFile sirve la imagen de ícono almacenada en disco
+func (h *AppHandler) ServeAssetIconFile(w http.ResponseWriter, r *http.Request) {
+	filename := chi.URLParam(r, "filename")
+	cleanFilename := filepath.Base(filename)
+	filePath := filepath.Join(h.UploadsDir, "icons", cleanFilename)
+
+	if _, err := os.Stat(filePath); os.IsNotExist(err) {
+		ErrorResponse(w, http.StatusNotFound, "Ícono no encontrado")
+		return
+	}
+
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	http.ServeFile(w, r, filePath)
 }

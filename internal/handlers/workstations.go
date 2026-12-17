@@ -56,7 +56,7 @@ func (h *AppHandler) ListWorkstations(w http.ResponseWriter, r *http.Request) {
 	assetRows, err := h.DB.Query(`
 		SELECT id, asset_tag, serial_number, category, brand, model, status,
 		       assigned_to_workstation_id, location, COALESCE(department, ''),
-		       COALESCE(ip_address, ''), COALESCE(mac_address, ''), specs
+		       COALESCE(ip_address, ''), COALESCE(mac_address, ''), specs, COALESCE(icon_url, '')
 		FROM assets
 		WHERE assigned_to_workstation_id IS NOT NULL AND assigned_to_workstation_id != ''
 	`)
@@ -67,7 +67,7 @@ func (h *AppHandler) ListWorkstations(w http.ResponseWriter, r *http.Request) {
 			var specsStr string
 			if err := assetRows.Scan(
 				&a.ID, &a.AssetTag, &a.SerialNumber, &a.Category, &a.Brand, &a.Model, &a.Status,
-				&a.AssignedToWorkstationID, &a.Location, &a.Department, &a.IPAddress, &a.MACAddress, &specsStr,
+				&a.AssignedToWorkstationID, &a.Location, &a.Department, &a.IPAddress, &a.MACAddress, &specsStr, &a.IconURL,
 			); err == nil && a.AssignedToWorkstationID != nil {
 				a.Specs = json.RawMessage(specsStr)
 				if idx, ok := byID[*a.AssignedToWorkstationID]; ok {
@@ -108,7 +108,7 @@ func (h *AppHandler) GetWorkstation(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.DB.Query(`
 		SELECT id, asset_tag, serial_number, category, brand, model, status,
 		       assigned_to_workstation_id, parent_asset_id, location, COALESCE(department, ''),
-		       COALESCE(ip_address, ''), COALESCE(mac_address, ''), specs, warranty_expiry, last_audited_at, created_at
+		       COALESCE(ip_address, ''), COALESCE(mac_address, ''), specs, warranty_expiry, last_audited_at, COALESCE(icon_url, ''), created_at
 		FROM assets
 		WHERE assigned_to_workstation_id = ?
 		ORDER BY CASE WHEN category IN ('PC', 'LAPTOP') THEN 1 WHEN category = 'MONITOR' THEN 2 ELSE 3 END, asset_tag ASC
@@ -122,7 +122,7 @@ func (h *AppHandler) GetWorkstation(w http.ResponseWriter, r *http.Request) {
 			if err := rows.Scan(
 				&a.ID, &a.AssetTag, &a.SerialNumber, &a.Category, &a.Brand, &a.Model, &a.Status,
 				&a.AssignedToWorkstationID, &a.ParentAssetID, &a.Location, &a.Department,
-				&a.IPAddress, &a.MACAddress, &specsStr, &a.WarrantyExpiry, &lastAuditedStr, &a.CreatedAt,
+				&a.IPAddress, &a.MACAddress, &specsStr, &a.WarrantyExpiry, &lastAuditedStr, &a.IconURL, &a.CreatedAt,
 			); err == nil {
 				a.LastAuditedAt = ParseNullTime(lastAuditedStr)
 				a.Specs = json.RawMessage(specsStr)
@@ -420,7 +420,7 @@ func (h *AppHandler) GetWorkstationDiagram(w http.ResponseWriter, r *http.Reques
 	rows, err := h.DB.Query(`
 		SELECT id, asset_tag, serial_number, category, brand, model, status,
 		       assigned_to_workstation_id, parent_asset_id, location, COALESCE(department, ''),
-		       COALESCE(ip_address, ''), COALESCE(mac_address, ''), specs, warranty_expiry, last_audited_at, created_at
+		       COALESCE(ip_address, ''), COALESCE(mac_address, ''), specs, warranty_expiry, last_audited_at, COALESCE(icon_url, ''), created_at
 		FROM assets
 		WHERE assigned_to_workstation_id = ?
 		ORDER BY CASE WHEN category IN ('PC', 'LAPTOP') THEN 1 WHEN category = 'MONITOR' THEN 2 ELSE 3 END, asset_tag ASC
@@ -434,7 +434,7 @@ func (h *AppHandler) GetWorkstationDiagram(w http.ResponseWriter, r *http.Reques
 			if err := rows.Scan(
 				&a.ID, &a.AssetTag, &a.SerialNumber, &a.Category, &a.Brand, &a.Model, &a.Status,
 				&a.AssignedToWorkstationID, &a.ParentAssetID, &a.Location, &a.Department,
-				&a.IPAddress, &a.MACAddress, &specsStr, &a.WarrantyExpiry, &lastAuditedStr, &a.CreatedAt,
+				&a.IPAddress, &a.MACAddress, &specsStr, &a.WarrantyExpiry, &lastAuditedStr, &a.IconURL, &a.CreatedAt,
 			); err == nil {
 				a.LastAuditedAt = ParseNullTime(lastAuditedStr)
 				a.Specs = json.RawMessage(specsStr)
@@ -527,6 +527,7 @@ func (h *AppHandler) GetWorkstationDiagram(w http.ResponseWriter, r *http.Reques
 					"location":      pc.Location,
 					"ip_address":    pc.IPAddress,
 					"mac_address":   pc.MACAddress,
+					"icon_url":      pc.IconURL,
 				},
 			})
 			edges = append(edges, models.DiagramEdge{
@@ -562,6 +563,7 @@ func (h *AppHandler) GetWorkstationDiagram(w http.ResponseWriter, r *http.Reques
 					"model":         ch.Model,
 					"status":        ch.Status,
 					"location":      ch.Location,
+					"icon_url":      ch.IconURL,
 				},
 			})
 			edges = append(edges, models.DiagramEdge{
@@ -594,6 +596,7 @@ func (h *AppHandler) GetWorkstationDiagram(w http.ResponseWriter, r *http.Reques
 					"model":         ch.Model,
 					"status":        ch.Status,
 					"location":      ch.Location,
+					"icon_url":      ch.IconURL,
 				},
 			})
 			edges = append(edges, models.DiagramEdge{

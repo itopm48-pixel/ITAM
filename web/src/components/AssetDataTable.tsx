@@ -13,16 +13,19 @@ import {
   X,
   Rows,
   DesktopTower,
+  FileText,
+  ArrowSquareOut,
 } from '@phosphor-icons/react';
 import { Asset, AssetStatus } from '../types';
 import { HardwareIcon, BrandTag } from './HardwareIcon';
 import { CopyButton } from './CopyButton';
+import { exportAssetsToExcel } from '../utils/exportExcel';
 
 export type GroupByOption = 'none' | 'category' | 'status' | 'department' | 'location';
 export type SortField = 'asset_tag' | 'category' | 'serial_number' | 'status' | 'assigned_to_name' | 'location' | 'last_audited_at';
 
 interface ColumnConfig {
-  id: 'category' | 'serial_number' | 'network' | 'status' | 'custody' | 'location' | 'last_audited_at';
+  id: 'category' | 'serial_number' | 'network' | 'status' | 'custody' | 'location' | 'last_audited_at' | 'invoice';
   label: string;
 }
 
@@ -34,6 +37,7 @@ const OPTIONAL_COLUMNS: ColumnConfig[] = [
   { id: 'custody', label: 'Custodia' },
   { id: 'location', label: 'Sede / Área' },
   { id: 'last_audited_at', label: 'Última Auditoría' },
+  { id: 'invoice', label: 'Factura' },
 ];
 
 interface AssetDataTableProps {
@@ -42,8 +46,12 @@ interface AssetDataTableProps {
   loading?: boolean;
   emptyMessage?: string;
   defaultColumns?: ColumnConfig['id'][];
+  hiddenColumns?: ColumnConfig['id'][];
+  actionsHeaderLabel?: string;
+  includeInvoiceInExport?: boolean;
   headerActions?: React.ReactNode;
   renderActions?: (asset: Asset) => React.ReactNode;
+  onSelectAsset?: (asset: Asset) => void;
 }
 
 export const AssetDataTable: React.FC<AssetDataTableProps> = ({
@@ -52,8 +60,12 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
   loading = false,
   emptyMessage = 'No se encontraron equipos con los filtros aplicados.',
   defaultColumns = ['category', 'serial_number', 'status', 'custody', 'location', 'last_audited_at'],
+  hiddenColumns = [],
+  actionsHeaderLabel = 'Acciones',
+  includeInvoiceInExport = false,
   headerActions,
   renderActions,
+  onSelectAsset,
 }) => {
   // Filtros instantáneos
   const [search, setSearch] = useState('');
@@ -61,7 +73,8 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
   const [statusFilter, setStatusFilter] = useState('');
   const [locationFilter, setLocationFilter] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('');
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [exporting, setExporting] = useState(false);
 
   // Agrupación, ordenamiento, columnas y paginación
   const [groupBy, setGroupBy] = useState<GroupByOption>('none');
@@ -69,13 +82,14 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
   const [sortField, setSortField] = useState<SortField>('asset_tag');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [visibleCols, setVisibleCols] = useState<Record<ColumnConfig['id'], boolean>>(() => ({
-    category: defaultColumns.includes('category'),
-    serial_number: defaultColumns.includes('serial_number'),
-    network: defaultColumns.includes('network'),
-    status: defaultColumns.includes('status'),
-    custody: defaultColumns.includes('custody'),
-    location: defaultColumns.includes('location'),
-    last_audited_at: defaultColumns.includes('last_audited_at'),
+    category: defaultColumns.includes('category') && !hiddenColumns.includes('category'),
+    serial_number: defaultColumns.includes('serial_number') && !hiddenColumns.includes('serial_number'),
+    network: defaultColumns.includes('network') && !hiddenColumns.includes('network'),
+    status: defaultColumns.includes('status') && !hiddenColumns.includes('status'),
+    custody: defaultColumns.includes('custody') && !hiddenColumns.includes('custody'),
+    location: defaultColumns.includes('location') && !hiddenColumns.includes('location'),
+    last_audited_at: defaultColumns.includes('last_audited_at') && !hiddenColumns.includes('last_audited_at'),
+    invoice: defaultColumns.includes('invoice') && !hiddenColumns.includes('invoice'),
   }));
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [pageSize, setPageSize] = useState(25);
@@ -109,7 +123,9 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
         (a.assigned_to_workstation_name || '').toLowerCase().includes(q) ||
         (a.ip_address || '').toLowerCase().includes(q) ||
         (a.mac_address || '').toLowerCase().includes(q) ||
-        (a.department || '').toLowerCase().includes(q)
+        (a.department || '').toLowerCase().includes(q) ||
+        (a.invoice_number || '').toLowerCase().includes(q) ||
+        (a.invoice_vendor || '').toLowerCase().includes(q)
       );
     });
   }, [assets, search, categoryFilter, statusFilter, locationFilter, departmentFilter]);
@@ -185,31 +201,14 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
     setPage(1);
   };
 
-  const exportCSV = () => {
-    const headers = ['Tag', 'Marca', 'Modelo', 'Categoría', 'Serial', 'IP', 'MAC', 'Estado', 'Custodia', 'Sede', 'Departamento'];
-    const rows = sortedAssets.map((a) => [
-      a.asset_tag,
-      a.brand,
-      a.model,
-      a.category,
-      a.serial_number,
-      a.ip_address || '',
-      a.mac_address || '',
-      a.status,
-      a.assigned_to_name || (a.assigned_to_workstation_name ? `Workstation: ${a.assigned_to_workstation_name}` : 'En Stock'),
-      a.location,
-      a.department || '',
-    ]);
-    const csv = [headers, ...rows]
-      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
-      .join('\n');
-    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `activos_${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+  const exportExcel = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await exportAssetsToExcel(sortedAssets, includeInvoiceInExport ? 'finanzas_activos' : 'activos', includeInvoiceInExport);
+    } finally {
+      setExporting(false);
+    }
   };
 
   const getStatusBadge = (status: AssetStatus) => {
@@ -270,14 +269,39 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
     <tr key={a.id} className="group hover:bg-[#F8FAFC] transition-colors">
       {/* Primera Columna Fijada (Pinned Left) */}
       <td className="sticky left-0 z-10 bg-white group-hover:bg-[#F8FAFC] py-3 pl-5 pr-4 border-r border-slate-100 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)]">
-        <div className="flex items-center gap-3 min-w-[210px]">
-          <div className="w-8 h-8 rounded-xl bg-[#F6F7FB] border border-[#E6E8F0] flex items-center justify-center shrink-0">
-            <HardwareIcon category={a.category} className="w-4 h-4" />
+        <div
+          onClick={onSelectAsset ? () => onSelectAsset(a) : undefined}
+          role={onSelectAsset ? 'button' : undefined}
+          tabIndex={onSelectAsset ? 0 : undefined}
+          onKeyDown={
+            onSelectAsset
+              ? (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectAsset(a);
+                  }
+                }
+              : undefined
+          }
+          className={`flex items-center gap-3 min-w-[210px] ${
+            onSelectAsset ? 'cursor-pointer group/asset focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B4FE9] rounded-lg' : ''
+          }`}
+        >
+          <div className="w-8 h-8 rounded-xl bg-[#F6F7FB] border border-[#E6E8F0] flex items-center justify-center shrink-0 overflow-hidden group-hover/asset:border-[#C7D2FE] group-hover/asset:bg-[#F3F2FF] transition-colors">
+            {a.icon_url ? (
+              <img src={a.icon_url} alt={a.model || a.asset_tag} className="w-full h-full object-contain p-0.5 bg-white" />
+            ) : (
+              <HardwareIcon category={a.category} className="w-4 h-4" />
+            )}
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="font-mono font-bold text-slate-900 text-xs">{a.asset_tag}</span>
-              <CopyButton value={a.asset_tag} label="tag" />
+              <span className="font-mono font-bold text-slate-900 text-xs group-hover/asset:text-[#5B4FE9] transition-colors">
+                {a.asset_tag}
+              </span>
+              <span onClick={(e) => e.stopPropagation()} className="inline-flex items-center">
+                <CopyButton value={a.asset_tag} label="tag" />
+              </span>
               <BrandTag brand={a.brand} />
             </div>
             <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
@@ -355,7 +379,7 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
         </td>
       )}
 
-      {visibleCols.last_audited_at && (
+      {visibleCols.last_audited_at && !hiddenColumns.includes('last_audited_at') && (
         <td className="py-3 px-4 text-slate-500 tabular-nums whitespace-nowrap">
           {a.last_audited_at ? (
             new Date(a.last_audited_at).toLocaleDateString('es-MX', {
@@ -365,6 +389,46 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
             })
           ) : (
             <span className="text-amber-700 font-semibold text-[11px]">Sin auditar</span>
+          )}
+        </td>
+      )}
+
+      {visibleCols.invoice && !hiddenColumns.includes('invoice') && (
+        <td className="py-3 px-4 whitespace-nowrap">
+          {a.invoice_number || a.invoice_file_url || a.invoice_url ? (
+            <div className="flex items-center gap-2">
+              <div>
+                <div className="font-mono font-bold text-slate-800 text-[11px]">
+                  {a.invoice_number || 'Documento adjunto'}
+                </div>
+                {(a.invoice_vendor || (a.invoice_amount ?? 0) > 0) && (
+                  <div className="text-[10px] text-slate-500 tabular-nums">
+                    {a.invoice_vendor ? `${a.invoice_vendor}` : ''}
+                    {a.invoice_vendor && (a.invoice_amount ?? 0) > 0 ? ' · ' : ''}
+                    {(a.invoice_amount ?? 0) > 0
+                      ? `${Number(a.invoice_amount).toLocaleString('es-MX', { minimumFractionDigits: 2 })} ${a.invoice_currency || 'MXN'}`
+                      : ''}
+                  </div>
+                )}
+              </div>
+              {(a.invoice_file_url || a.invoice_url) && (
+                <a
+                  href={a.invoice_file_url || a.invoice_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Ver factura de ${a.asset_tag}`}
+                  title="Abrir factura vinculada"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F3F2FF] border border-[#E4E2F8] text-[#4F46E5] hover:bg-[#E4E2F8] text-[10px] font-semibold transition"
+                >
+                  <FileText weight="duotone" className="w-3.5 h-3.5" />
+                  <ArrowSquareOut weight="bold" className="w-3 h-3" />
+                </a>
+              )}
+            </div>
+          ) : (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+              Sin factura
+            </span>
           )}
         </td>
       )}
@@ -503,7 +567,7 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-2 pb-1">
                   Columnas visibles
                 </div>
-                {OPTIONAL_COLUMNS.map((col) => (
+                {OPTIONAL_COLUMNS.filter((c) => !hiddenColumns.includes(c.id)).map((col) => (
                   <label
                     key={col.id}
                     className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 text-xs text-slate-700 cursor-pointer"
@@ -523,15 +587,17 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
             )}
           </div>
 
-          {/* Exportar CSV */}
+          {/* Exportar Excel (.xlsx) */}
           <button
             type="button"
-            onClick={exportCSV}
-            aria-label="Exportar a CSV"
-            title="Exportar vista filtrada a CSV"
-            className="p-2 rounded-xl bg-white border border-[#E6E8F0] text-slate-600 hover:bg-slate-50 transition"
+            onClick={exportExcel}
+            disabled={exporting}
+            aria-label="Exportar a Excel"
+            title="Exportar vista filtrada a Excel (.xlsx)"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-[#E6E8F0] text-slate-700 hover:bg-slate-50 transition text-xs font-semibold disabled:opacity-50"
           >
-            <DownloadSimple weight="duotone" className="w-4 h-4" />
+            <DownloadSimple weight="duotone" className="w-4 h-4 text-emerald-600" />
+            <span>{exporting ? 'Exportando...' : 'Excel'}</span>
           </button>
 
           {headerActions}
@@ -634,11 +700,14 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
               {visibleCols.location && (
                 <th className="py-3 px-4">{renderSortHeader('Sede / Área', 'location')}</th>
               )}
-              {visibleCols.last_audited_at && (
+              {visibleCols.last_audited_at && !hiddenColumns.includes('last_audited_at') && (
                 <th className="py-3 px-4">{renderSortHeader('Auditoría', 'last_audited_at')}</th>
               )}
+              {visibleCols.invoice && !hiddenColumns.includes('invoice') && (
+                <th className="py-3 px-4 font-semibold text-slate-500 whitespace-nowrap">Factura</th>
+              )}
               {renderActions && (
-                <th className="py-3 pl-4 pr-5 text-right font-semibold text-slate-500">Acciones</th>
+                <th className="py-3 pl-4 pr-5 text-right font-semibold text-slate-500">{actionsHeaderLabel}</th>
               )}
             </tr>
           </thead>

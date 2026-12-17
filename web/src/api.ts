@@ -12,6 +12,8 @@ import {
   Department,
   DepartmentSummary,
   DepartmentDiagramResponse,
+  AuthAccount,
+  AuthAccountPayload,
 } from './types';
 
 const API_BASE = '/api';
@@ -19,6 +21,7 @@ const API_BASE = '/api';
 async function fetchJSON<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${url}`, {
     ...options,
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
       ...(options?.headers || {}),
@@ -26,6 +29,9 @@ async function fetchJSON<T>(url: string, options?: RequestInit): Promise<T> {
   });
 
   if (!res.ok) {
+    if (res.status === 401 && !url.startsWith('/auth/login') && !url.startsWith('/auth/me')) {
+      window.dispatchEvent(new Event('opti:unauthorized'));
+    }
     let errorMsg = `Error ${res.status}: ${res.statusText}`;
     try {
       const errData = await res.json();
@@ -38,6 +44,32 @@ async function fetchJSON<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  // Autenticación y Control de Acceso
+  login: (username: string, password: string) =>
+    fetchJSON<{ token: string; account: AuthAccount }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+  logout: () => fetchJSON<{ status: string }>('/auth/logout', { method: 'POST' }),
+  getMe: () => fetchJSON<{ account: AuthAccount }>('/auth/me'),
+  changePassword: (current_password: string, new_password: string) =>
+    fetchJSON<{ message: string }>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ current_password, new_password }),
+    }),
+  getAuthAccounts: () => fetchJSON<AuthAccount[]>('/auth/accounts'),
+  createAuthAccount: (data: AuthAccountPayload) =>
+    fetchJSON<AuthAccount>('/auth/accounts', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  updateAuthAccount: (id: string, data: AuthAccountPayload) =>
+    fetchJSON<AuthAccount>(`/auth/accounts/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  deleteAuthAccount: (id: string) =>
+    fetchJSON<{ message: string }>(`/auth/accounts/${id}`, { method: 'DELETE' }),
   // Stats & Alertas
   getStats: () => fetchJSON<DashboardStats>('/stats'),
   getAlerts: () => fetchJSON<AlertItem[]>('/alerts'),
@@ -108,6 +140,53 @@ export const api = {
   deleteAsset: (id: string) =>
     fetchJSON<{ message: string; status?: string }>(`/assets/${id}`, { method: 'DELETE' }),
   getAssetHistory: (id: string) => fetchJSON<AssetHistory[]>(`/assets/${id}/history`),
+  updateAssetInvoice: (
+    id: string,
+    data: {
+      invoice_number: string;
+      invoice_url: string;
+      invoice_date: string;
+      invoice_vendor: string;
+      invoice_amount: number;
+      invoice_currency: string;
+      invoice_notes: string;
+    }
+  ) => fetchJSON<Asset>(`/assets/${id}/invoice`, { method: 'PUT', body: JSON.stringify(data) }),
+  uploadAssetInvoiceFile: async (id: string, file: File): Promise<Asset> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch(`${API_BASE}/assets/${id}/invoice-file`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      body: formData,
+    });
+    if (!res.ok) {
+      if (res.status === 401) {
+        window.dispatchEvent(new Event('opti:unauthorized'));
+      }
+      const err = await res.json().catch(() => ({ error: 'Error al subir archivo de factura' }));
+      throw new Error(err.error || 'Error al subir archivo de factura');
+    }
+    return res.json();
+  },
+  uploadAssetIcon: async (id: string, file: File, applyToModel = true): Promise<Asset> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('apply_to_model', applyToModel ? 'true' : 'false');
+    const res = await fetch(`${API_BASE}/assets/${id}/icon`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      body: formData,
+    });
+    if (!res.ok) {
+      if (res.status === 401) {
+        window.dispatchEvent(new Event('opti:unauthorized'));
+      }
+      const err = await res.json().catch(() => ({ error: 'Error al subir ícono del activo' }));
+      throw new Error(err.error || 'Error al subir ícono del activo');
+    }
+    return res.json();
+  },
   printBrotherLabel: (assetId: string) =>
     fetchJSON<{ status: string; message: string; printer: string; asset_tag: string }>(
       `/assets/${assetId}/print-brother`,
@@ -141,9 +220,13 @@ export const api = {
   uploadResponsiva: async (formData: FormData) => {
     const res = await fetch(`${API_BASE}/responsivas/upload`, {
       method: 'POST',
+      credentials: 'same-origin',
       body: formData,
     });
     if (!res.ok) {
+      if (res.status === 401) {
+        window.dispatchEvent(new Event('opti:unauthorized'));
+      }
       const err = await res.json().catch(() => ({ error: 'Error al subir responsiva' }));
       throw new Error(err.error || 'Error al subir responsiva');
     }
@@ -231,8 +314,10 @@ export const api = {
     ),
 
   // Mantenimiento y Reparaciones
-  getMaintenanceRecords: () =>
-    fetchJSON<import('./types').MaintenanceRecord[]>('/maintenance'),
+  getMaintenanceRecords: (assetId?: string) =>
+    fetchJSON<import('./types').MaintenanceRecord[]>(
+      assetId ? `/maintenance?asset_id=${encodeURIComponent(assetId)}` : '/maintenance'
+    ),
   createMaintenanceRecord: (
     data: Partial<import('./types').MaintenanceRecord> & { sync_asset_status?: string }
   ) =>

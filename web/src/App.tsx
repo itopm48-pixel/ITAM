@@ -12,9 +12,12 @@ import { AlertsView } from './views/AlertsView';
 import { DocumentsView } from './views/DocumentsView';
 import { ConsumablesView } from './views/ConsumablesView';
 import { MaintenanceView } from './views/MaintenanceView';
+import { FinanceView } from './views/FinanceView';
+import { AccountsView } from './views/AccountsView';
+import { LoginView } from './views/LoginView';
 import { ScannerModal } from './components/ScannerModal';
 import { api } from './api';
-import { Asset, AuditCampaign, User } from './types';
+import { Asset, AuditCampaign, AuthAccount, User } from './types';
 
 const VIEW_TO_PATH: Record<NavView, string> = {
   dashboard: '/',
@@ -24,10 +27,12 @@ const VIEW_TO_PATH: Record<NavView, string> = {
   departments: '/departamentos',
   consumables: '/consumibles',
   maintenance: '/mantenimiento',
+  finance: '/finanzas',
   audits: '/auditorias',
   discrepancies: '/discrepancias',
   alerts: '/alertas',
   documents: '/responsivas',
+  accounts: '/accesos',
 };
 
 const PATH_TO_VIEW: Record<string, NavView> = {
@@ -38,10 +43,12 @@ const PATH_TO_VIEW: Record<string, NavView> = {
   '/departamentos': 'departments',
   '/consumibles': 'consumables',
   '/mantenimiento': 'maintenance',
+  '/finanzas': 'finance',
   '/auditorias': 'audits',
   '/discrepancias': 'discrepancies',
   '/alertas': 'alerts',
   '/responsivas': 'documents',
+  '/accesos': 'accounts',
 };
 
 const getViewFromPath = (pathname: string): NavView => {
@@ -51,7 +58,17 @@ const getViewFromPath = (pathname: string): NavView => {
   return PATH_TO_VIEW[firstSegment] ?? 'dashboard';
 };
 
+const canAccessView = (account: AuthAccount | null, view: NavView): boolean => {
+  if (!account) return false;
+  if (account.role === 'ADMIN') return true;
+  if (view === 'accounts') return false;
+  return account.allowed_views.includes(view);
+};
+
 export const App: React.FC = () => {
+  const [authAccount, setAuthAccount] = useState<AuthAccount | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+
   const [currentView, setCurrentView] = useState<NavView>(() =>
     getViewFromPath(window.location.pathname)
   );
@@ -68,12 +85,45 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
+    let mounted = true;
+    api
+      .getMe()
+      .then((res) => {
+        if (mounted) setAuthAccount(res.account);
+      })
+      .catch(() => {
+        if (mounted) setAuthAccount(null);
+      })
+      .finally(() => {
+        if (mounted) setAuthChecking(false);
+      });
+
+    const handleUnauthorized = () => {
+      setAuthAccount(null);
+    };
+    window.addEventListener('opti:unauthorized', handleUnauthorized);
+    return () => {
+      mounted = false;
+      window.removeEventListener('opti:unauthorized', handleUnauthorized);
+    };
+  }, []);
+
+  useEffect(() => {
     const handlePopState = () => {
       setCurrentView(getViewFromPath(window.location.pathname));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  // Redirigir si el usuario no tiene acceso a la vista actual
+  useEffect(() => {
+    if (!authAccount) return;
+    if (!canAccessView(authAccount, currentView)) {
+      const fallback = (authAccount.allowed_views.find((v) => v !== 'accounts') as NavView) || 'dashboard';
+      navigateTo(fallback);
+    }
+  }, [authAccount, currentView]);
 
   // Datos globales compartidos
   const [campaigns, setCampaigns] = useState<AuditCampaign[]>([]);
@@ -83,8 +133,9 @@ export const App: React.FC = () => {
   const [pendingResponsivasCount, setPendingResponsivasCount] = useState(0);
 
   useEffect(() => {
+    if (!authAccount) return;
     loadGlobalBadges();
-  }, [currentView]);
+  }, [currentView, authAccount]);
 
   const loadGlobalBadges = async () => {
     try {
@@ -105,6 +156,15 @@ export const App: React.FC = () => {
     } catch (err) {
       console.error('Error cargando datos globales:', err);
     }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await api.logout();
+    } catch {
+      // Ignorar error de red al cerrar sesión
+    }
+    setAuthAccount(null);
   };
 
   const getHeaderInfo = () => {
@@ -144,6 +204,11 @@ export const App: React.FC = () => {
           title: 'Mantenimiento y Reparaciones',
           subtitle: 'Registro de órdenes de servicio técnico preventivo/correctivo y formato imprimible',
         };
+      case 'finance':
+        return {
+          title: 'Finanzas y Facturación',
+          subtitle: 'Inventario de activos y vinculación de facturas',
+        };
       case 'audits':
         return {
           title: 'Campañas e Historial de Auditorías',
@@ -164,11 +229,44 @@ export const App: React.FC = () => {
           title: 'Gestor Documental de Responsivas',
           subtitle: 'Control de firmas y actas de entrega-recepción de hardware',
         };
+      case 'accounts':
+        return {
+          title: 'Accesos y Cuentas del Sistema',
+          subtitle: 'Administración de usuarios, roles y permisos por departamento',
+        };
     }
   };
 
-  const activeCampaign = campaigns.find((c) => c.status === 'OPEN');
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-[#F6F7FB] flex items-center justify-center">
+        <div className="flex items-center gap-3 bg-white px-5 py-3.5 rounded-2xl border border-[#E6E8F0] shadow-xs text-xs font-semibold text-slate-600">
+          <span className="w-3 h-3 rounded-full border-2 border-[#5B4FE9] border-t-transparent animate-spin" />
+          <span>Verificando sesión...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authAccount) {
+    return (
+      <LoginView
+        onLoginSuccess={(acc) => {
+          setAuthAccount(acc);
+          if (!canAccessView(acc, currentView)) {
+            const firstView = (acc.allowed_views.find((v) => v !== 'accounts') as NavView) || 'dashboard';
+            navigateTo(firstView);
+          }
+        }}
+      />
+    );
+  }
+
   const headerInfo = getHeaderInfo();
+  const canScan =
+    authAccount.role === 'ADMIN' ||
+    ((authAccount.allowed_views.includes('audits') || authAccount.allowed_views.includes('assets')) &&
+      (authAccount.can_create || authAccount.can_edit));
 
   return (
     <div className="min-h-screen bg-[#F6F7FB] flex text-slate-800">
@@ -181,6 +279,8 @@ export const App: React.FC = () => {
         pendingResponsivasCount={pendingResponsivasCount}
         mobileOpen={mobileNavOpen}
         onCloseMobile={() => setMobileNavOpen(false)}
+        accountRole={authAccount.role}
+        allowedViews={authAccount.allowed_views}
       />
 
       {/* Contenedor Principal (con margen izquierdo en desktop para respetar el sidebar fijo) */}
@@ -191,6 +291,9 @@ export const App: React.FC = () => {
           subtitle={headerInfo.subtitle}
           onOpenScanner={() => setScannerOpen(true)}
           onOpenMobileMenu={() => setMobileNavOpen(true)}
+          account={authAccount}
+          canScan={canScan}
+          onLogout={handleLogout}
         />
 
         {/* Vista Actual */}
@@ -199,6 +302,7 @@ export const App: React.FC = () => {
             <DashboardView
               onNavigate={navigateTo}
               onOpenScanner={() => setScannerOpen(true)}
+              userName={authAccount.full_name || authAccount.username}
             />
           )}
           {currentView === 'assets' && (
@@ -219,12 +323,16 @@ export const App: React.FC = () => {
               onPrefillConsumed={() => setMaintenancePrefillAsset(null)}
             />
           )}
+          {currentView === 'finance' && <FinanceView account={authAccount} />}
           {currentView === 'audits' && <AuditsView />}
           {currentView === 'discrepancies' && (
             <DiscrepanciesView onDiscrepancyResolved={loadGlobalBadges} />
           )}
           {currentView === 'alerts' && <AlertsView />}
           {currentView === 'documents' && <DocumentsView />}
+          {currentView === 'accounts' && authAccount.role === 'ADMIN' && (
+            <AccountsView currentAccount={authAccount} />
+          )}
         </main>
       </div>
 

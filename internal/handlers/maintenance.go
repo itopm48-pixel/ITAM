@@ -121,13 +121,26 @@ func applyAssetStatusSync(tx *sql.Tx, assetID *string, syncStatus string, folio 
 	return err
 }
 
-// ListMaintenanceRecords devuelve todas las órdenes de mantenimiento y reparación
+// ListMaintenanceRecords devuelve todas las órdenes de mantenimiento y reparación (o filtradas por asset_id)
 func (h *AppHandler) ListMaintenanceRecords(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.DB.Query(`
-		SELECT ` + maintenanceSelectCols + `
-		FROM maintenance_records
-		ORDER BY created_at DESC
-	`)
+	assetID := strings.TrimSpace(r.URL.Query().Get("asset_id"))
+
+	var rows *sql.Rows
+	var err error
+	if assetID != "" {
+		rows, err = h.DB.Query(`
+			SELECT `+maintenanceSelectCols+`
+			FROM maintenance_records
+			WHERE asset_id = ?
+			ORDER BY created_at DESC
+		`, assetID)
+	} else {
+		rows, err = h.DB.Query(`
+			SELECT ` + maintenanceSelectCols + `
+			FROM maintenance_records
+			ORDER BY created_at DESC
+		`)
+	}
 	if err != nil {
 		ErrorResponse(w, http.StatusInternalServerError, "Error al consultar órdenes de mantenimiento: "+err.Error())
 		return

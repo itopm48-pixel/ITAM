@@ -8,7 +8,10 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/google/uuid"
 	_ "modernc.org/sqlite"
+
+	"opti-itam/internal/auth"
 )
 
 //go:embed schema.sql
@@ -102,11 +105,54 @@ func runMigrations(db *sql.DB) error {
 		"UPDATE assets SET category = 'PC' WHERE UPPER(category) = 'WORKSTATION';",
 		"ALTER TABLE assets ADD COLUMN assigned_to_workstation_id TEXT NULLABLE REFERENCES workstations(id) ON DELETE SET NULL;",
 		"CREATE INDEX IF NOT EXISTS idx_assets_assigned_workstation ON assets(assigned_to_workstation_id);",
+		"ALTER TABLE assets ADD COLUMN invoice_number TEXT NOT NULL DEFAULT '';",
+		"ALTER TABLE assets ADD COLUMN invoice_url TEXT NOT NULL DEFAULT '';",
+		"ALTER TABLE assets ADD COLUMN invoice_file_url TEXT NOT NULL DEFAULT '';",
+		"ALTER TABLE assets ADD COLUMN invoice_date TEXT NOT NULL DEFAULT '';",
+		"ALTER TABLE assets ADD COLUMN invoice_vendor TEXT NOT NULL DEFAULT '';",
+		"ALTER TABLE assets ADD COLUMN invoice_amount REAL NOT NULL DEFAULT 0;",
+		"ALTER TABLE assets ADD COLUMN invoice_currency TEXT NOT NULL DEFAULT 'MXN';",
+		"ALTER TABLE assets ADD COLUMN invoice_notes TEXT NOT NULL DEFAULT '';",
+		"ALTER TABLE assets ADD COLUMN icon_url TEXT NOT NULL DEFAULT '';",
 	}
 	for _, alter := range alters {
 		_, _ = db.Exec(alter)
 	}
 
+	if err := seedDefaultAdmin(db); err != nil {
+		return fmt.Errorf("error inicializando cuenta admin: %w", err)
+	}
+
+	return nil
+}
+
+func seedDefaultAdmin(db *sql.DB) error {
+	var count int
+	if err := db.QueryRow("SELECT COUNT(*) FROM auth_accounts").Scan(&count); err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+
+	defaultPass := os.Getenv("ITAM_ADMIN_PASSWORD")
+	if defaultPass == "" {
+		defaultPass = "OptiAdmin2026!"
+	}
+	hash, err := auth.HashPassword(defaultPass)
+	if err != nil {
+		return err
+	}
+
+	allViews := `["dashboard","assets","users","workstations","departments","consumables","maintenance","audits","discrepancies","alerts","documents","finance","accounts"]`
+	_, err = db.Exec(`
+		INSERT INTO auth_accounts (id, username, full_name, password_hash, role, allowed_views, can_create, can_edit, can_delete, department_scope, location_scope, active)
+		VALUES (?, 'admin', 'Administrador TI', ?, 'ADMIN', ?, 1, 1, 1, '', '', 1)
+	`, "acc-"+uuid.New().String()[:8], hash, allViews)
+	if err != nil {
+		return err
+	}
+	log.Println("[ITAM-AUTH] Cuenta inicial creada: usuario 'admin' (rol ADMIN).")
 	return nil
 }
 

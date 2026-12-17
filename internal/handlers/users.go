@@ -76,7 +76,7 @@ func (h *AppHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 	// Cargar resumen de activos asignados para cada usuario
 	if len(users) > 0 {
 		assetRows, err := h.DB.Query(`
-			SELECT id, asset_tag, serial_number, category, brand, model, status, assigned_to_user_id, location
+			SELECT id, asset_tag, serial_number, category, brand, model, status, assigned_to_user_id, location, COALESCE(icon_url, '')
 			FROM assets
 			WHERE assigned_to_user_id IS NOT NULL AND status != 'RETIRED'
 			ORDER BY CASE category 
@@ -90,7 +90,7 @@ func (h *AppHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 			for assetRows.Next() {
 				var ast models.Asset
 				var assignedUID string
-				if err := assetRows.Scan(&ast.ID, &ast.AssetTag, &ast.SerialNumber, &ast.Category, &ast.Brand, &ast.Model, &ast.Status, &assignedUID, &ast.Location); err == nil {
+				if err := assetRows.Scan(&ast.ID, &ast.AssetTag, &ast.SerialNumber, &ast.Category, &ast.Brand, &ast.Model, &ast.Status, &assignedUID, &ast.Location, &ast.IconURL); err == nil {
 					ast.AssignedToUserID = &assignedUID
 					if idx, ok := userIndexMap[assignedUID]; ok {
 						users[idx].AssignedAssets = append(users[idx].AssignedAssets, ast)
@@ -127,7 +127,7 @@ func (h *AppHandler) GetUser(w http.ResponseWriter, r *http.Request) {
 	// Obtener activos asignados
 	assetsRows, err := h.DB.Query(`
 		SELECT id, asset_tag, serial_number, category, brand, model, status,
-		       assigned_to_user_id, parent_asset_id, location, specs, warranty_expiry, last_audited_at, created_at
+		       assigned_to_user_id, parent_asset_id, location, specs, warranty_expiry, last_audited_at, COALESCE(icon_url, ''), created_at
 		FROM assets
 		WHERE assigned_to_user_id = ?
 		ORDER BY CASE category 
@@ -146,7 +146,7 @@ func (h *AppHandler) GetUser(w http.ResponseWriter, r *http.Request) {
 			var lastAuditedStr *string
 			if err := assetsRows.Scan(
 				&a.ID, &a.AssetTag, &a.SerialNumber, &a.Category, &a.Brand, &a.Model, &a.Status,
-				&a.AssignedToUserID, &a.ParentAssetID, &a.Location, &specsStr, &a.WarrantyExpiry, &lastAuditedStr, &a.CreatedAt,
+				&a.AssignedToUserID, &a.ParentAssetID, &a.Location, &specsStr, &a.WarrantyExpiry, &lastAuditedStr, &a.IconURL, &a.CreatedAt,
 			); err == nil {
 				a.LastAuditedAt = ParseNullTime(lastAuditedStr)
 				a.Specs = json.RawMessage(specsStr)

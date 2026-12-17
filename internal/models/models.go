@@ -98,8 +98,27 @@ type Asset struct {
 	Specs            json.RawMessage `json:"specs"`
 	WarrantyExpiry   *string         `json:"warranty_expiry,omitempty"`
 	LastAuditedAt    *time.Time      `json:"last_audited_at,omitempty"`
+	InvoiceNumber    string          `json:"invoice_number"`
+	InvoiceURL       string          `json:"invoice_url"`
+	InvoiceFileURL   string          `json:"invoice_file_url"`
+	InvoiceDate      string          `json:"invoice_date"`
+	InvoiceVendor    string          `json:"invoice_vendor"`
+	InvoiceAmount    float64         `json:"invoice_amount"`
+	InvoiceCurrency  string          `json:"invoice_currency"`
+	InvoiceNotes     string          `json:"invoice_notes"`
+	IconURL          string          `json:"icon_url"`
 	CreatedAt        time.Time       `json:"created_at"`
 	Children         []Asset         `json:"children,omitempty"`
+}
+
+type UpdateAssetInvoiceRequest struct {
+	InvoiceNumber   string  `json:"invoice_number"`
+	InvoiceURL      string  `json:"invoice_url"`
+	InvoiceDate     string  `json:"invoice_date"`
+	InvoiceVendor   string  `json:"invoice_vendor"`
+	InvoiceAmount   float64 `json:"invoice_amount"`
+	InvoiceCurrency string  `json:"invoice_currency"`
+	InvoiceNotes    string  `json:"invoice_notes"`
 }
 
 // AssetHistory registra el audit log inmutable
@@ -472,4 +491,60 @@ type WorkstationDiagramResponse struct {
 	Nodes       []DiagramNode  `json:"nodes"`
 	Edges       []DiagramEdge  `json:"edges"`
 	Summary     map[string]int `json:"summary"`
+}
+
+// AuthAccount representa una cuenta de acceso al sistema Opti ITAM
+type AuthAccount struct {
+	ID              string     `json:"id"`
+	Username        string     `json:"username"`
+	FullName        string     `json:"full_name"`
+	PasswordHash    string     `json:"-"`
+	Role            string     `json:"role"` // ADMIN, OPERATOR, VIEWER
+	AllowedViews    []string   `json:"allowed_views"`
+	CanCreate       bool       `json:"can_create"`
+	CanEdit         bool       `json:"can_edit"`
+	CanDelete       bool       `json:"can_delete"`
+	DepartmentScope string     `json:"department_scope"`
+	LocationScope   string     `json:"location_scope"`
+	Active          bool       `json:"active"`
+	LastLoginAt     *time.Time `json:"last_login_at,omitempty"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+type LoginRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+type CreateAccountRequest struct {
+	Username        string   `json:"username"`
+	FullName        string   `json:"full_name"`
+	Password        string   `json:"password"`
+	Role            string   `json:"role"`
+	AllowedViews    []string `json:"allowed_views"`
+	CanCreate       bool     `json:"can_create"`
+	CanEdit         bool     `json:"can_edit"`
+	CanDelete       bool     `json:"can_delete"`
+	DepartmentScope string   `json:"department_scope"`
+	LocationScope   string   `json:"location_scope"`
+	Active          *bool    `json:"active"`
+}
+
+type UpdateAccountRequest struct {
+	FullName        string   `json:"full_name"`
+	Password        string   `json:"password,omitempty"`
+	Role            string   `json:"role"`
+	AllowedViews    []string `json:"allowed_views"`
+	CanCreate       bool     `json:"can_create"`
+	CanEdit         bool     `json:"can_edit"`
+	CanDelete       bool     `json:"can_delete"`
+	DepartmentScope string   `json:"department_scope"`
+	LocationScope   string   `json:"location_scope"`
+	Active          bool     `json:"active"`
+}
+
+type ChangePasswordRequest struct {
+	CurrentPassword string `json:"current_password"`
+	NewPassword     string `json:"new_password"`
 }

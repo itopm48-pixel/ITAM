@@ -116,6 +116,15 @@ export interface Asset {
   specs: Record<string, any>;
   warranty_expiry?: string;
   last_audited_at?: string;
+  invoice_number?: string;
+  invoice_url?: string;
+  invoice_file_url?: string;
+  invoice_date?: string;
+  invoice_vendor?: string;
+  invoice_amount?: number;
+  invoice_currency?: string;
+  invoice_notes?: string;
+  icon_url?: string;
   created_at: string;
   children?: Asset[];
 }
@@ -125,7 +134,7 @@ export interface AssetHistory {
   asset_id: string;
   asset_tag?: string;
   asset_model?: string;
-  action_type: 'CREATE' | 'ASSIGN' | 'UNASSIGN' | 'SWAP' | 'STATUS_CHANGE' | 'AUDIT_MATCH' | 'AUDIT_DISCREPANCY';
+  action_type: 'CREATE' | 'ASSIGN' | 'UNASSIGN' | 'SWAP' | 'STATUS_CHANGE' | 'AUDIT_MATCH' | 'AUDIT_DISCREPANCY' | 'INVOICE_LINKED';
   previous_user_id?: string;
   previous_user_name?: string;
   new_user_id?: string;
@@ -353,4 +362,37 @@ export interface WorkstationDiagramResponse {
     monitors: number;
     peripherals: number;
   };
+}
+
+export type AuthRole = 'ADMIN' | 'OPERATOR' | 'VIEWER';
+
+export interface AuthAccount {
+  id: string;
+  username: string;
+  full_name: string;
+  role: AuthRole;
+  allowed_views: string[];
+  can_create: boolean;
+  can_edit: boolean;
+  can_delete: boolean;
+  department_scope: string;
+  location_scope: string;
+  active: boolean;
+  last_login_at?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AuthAccountPayload {
+  username?: string;
+  full_name: string;
+  password?: string;
+  role: AuthRole;
+  allowed_views: string[];
+  can_create: boolean;
+  can_edit: boolean;
+  can_delete: boolean;
+  department_scope: string;
+  location_scope: string;
+  active: boolean;
 }

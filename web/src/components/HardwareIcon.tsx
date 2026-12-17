@@ -24,10 +24,27 @@ import {
 
 interface HardwareIconProps {
   category: string;
+  iconUrl?: string;
+  alt?: string;
   className?: string;
 }
 
-export const HardwareIcon: React.FC<HardwareIconProps> = ({ category, className = 'w-4 h-4' }) => {
+export const HardwareIcon: React.FC<HardwareIconProps> = ({
+  category,
+  iconUrl,
+  alt,
+  className = 'w-4 h-4',
+}) => {
+  if (iconUrl) {
+    return (
+      <img
+        src={iconUrl}
+        alt={alt || category}
+        className={`${className} object-contain rounded-sm bg-white`}
+      />
+    );
+  }
+
   const c = (category || '').toUpperCase().trim();
 
   if (c === 'LAPTOP') return <Laptop weight="duotone" className={`${className} text-[#5B4FE9]`} />;

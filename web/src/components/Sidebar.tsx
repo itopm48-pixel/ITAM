@@ -12,8 +12,11 @@ import {
   Drop,
   Wrench,
   DesktopTower,
+  ShieldCheck,
+  Receipt,
   X,
 } from '@phosphor-icons/react';
+import type { AuthRole } from '../types';
 
 export type NavView =
   | 'dashboard'
@@ -23,10 +26,12 @@ export type NavView =
   | 'departments'
   | 'consumables'
   | 'maintenance'
+  | 'finance'
   | 'audits'
   | 'discrepancies'
   | 'alerts'
-  | 'documents';
+  | 'documents'
+  | 'accounts';
 
 interface SidebarProps {
   currentView: NavView;
@@ -36,6 +41,8 @@ interface SidebarProps {
   pendingResponsivasCount: number;
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
+  accountRole?: AuthRole;
+  allowedViews?: string[];
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -46,7 +53,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   pendingResponsivasCount,
   mobileOpen = false,
   onCloseMobile,
+  accountRole = 'ADMIN',
+  allowedViews = [],
 }) => {
+  const isAllowed = (view: NavView) =>
+    accountRole === 'ADMIN' || (view !== 'accounts' && allowedViews.includes(view));
+
   const primaryItems = [
     { id: 'dashboard' as NavView, label: 'Inicio', icon: SquaresFour },
     { id: 'assets' as NavView, label: 'Inventario', icon: Laptop },
@@ -55,7 +67,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'departments' as NavView, label: 'Deptos & Sites', icon: Buildings },
     { id: 'consumables' as NavView, label: 'Tóners & Cartuchos', icon: Drop },
     { id: 'maintenance' as NavView, label: 'Mantenimiento', icon: Wrench },
-  ];
+    { id: 'finance' as NavView, label: 'Finanzas', icon: Receipt },
+  ].filter((i) => isAllowed(i.id));
 
   const controlItems = [
     { id: 'audits' as NavView, label: 'Auditorías', icon: ClipboardText },
@@ -80,7 +93,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       badge: pendingResponsivasCount > 0 ? pendingResponsivasCount : undefined,
       badgeColor: 'bg-indigo-100 text-indigo-800 border-indigo-200',
     },
-  ];
+  ].filter((i) => isAllowed(i.id));
+
+  const adminItems =
+    accountRole === 'ADMIN'
+      ? [{ id: 'accounts' as NavView, label: 'Accesos', icon: ShieldCheck }]
+      : [];
 
   const handleNav = (view: NavView) => {
     onNavigate(view);
@@ -183,8 +201,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
 
           <nav className="p-3 space-y-3 overflow-y-auto">
-            {renderGroup('Principal', primaryItems)}
-            {renderGroup('Control y Auditoría', controlItems)}
+            {primaryItems.length > 0 && renderGroup('Principal', primaryItems)}
+            {controlItems.length > 0 && renderGroup('Control y Auditoría', controlItems)}
+            {adminItems.length > 0 && renderGroup('Administración', adminItems)}
           </nav>
         </div>
 

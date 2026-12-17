@@ -1306,8 +1306,8 @@ export const UsersDiagramView: React.FC = () => {
                           {/* Categoría y Tag (Pinned Left) */}
                           <td className="sticky left-0 z-10 bg-white group-hover:bg-[#F8FAFC] py-3 px-5 border-r border-slate-100 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.06)]">
                             <div className="flex items-center gap-2.5 min-w-[180px]">
-                              <div className="w-8 h-8 rounded-xl bg-[#F6F7FB] border border-[#E6E8F0] flex items-center justify-center shrink-0">
-                                <HardwareIcon category={ast.category} className="w-4 h-4" />
+                              <div className="w-8 h-8 rounded-xl bg-[#F6F7FB] border border-[#E6E8F0] flex items-center justify-center shrink-0 overflow-hidden">
+                                <HardwareIcon category={ast.category} iconUrl={ast.icon_url} alt={ast.model || ast.asset_tag} className="w-4 h-4" />
                               </div>
                               <div>
                                 <div className="flex items-center gap-1">
