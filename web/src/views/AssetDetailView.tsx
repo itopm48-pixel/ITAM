@@ -30,7 +30,8 @@ import {
 } from '@phosphor-icons/react';
 import type { Icon as PhosphorIcon } from '@phosphor-icons/react';
 import { api } from '../api';
-import { Asset, AssetHistory, AssetStatus, MaintenanceRecord } from '../types';
+import { Asset, AssetHistory, AssetStatus, MaintenanceRecord, NavigationOptions } from '../types';
+import { NavView } from '../components/Sidebar';
 import { HardwareIcon, BrandTag } from '../components/HardwareIcon';
 import { CopyButton } from '../components/CopyButton';
 
@@ -45,6 +46,7 @@ interface AssetDetailViewProps {
   onEdit?: (asset: Asset) => void;
   onPrintLabel?: (asset: Asset) => void;
   onOpenMaintenance?: (asset: Asset) => void;
+  onNavigate?: (view: NavView, opts?: NavigationOptions) => void;
   onAssetUpdated?: (asset: Asset) => void;
 }
 
@@ -302,6 +304,7 @@ export const AssetDetailView: React.FC<AssetDetailViewProps> = ({
   onEdit,
   onPrintLabel,
   onOpenMaintenance,
+  onNavigate,
   onAssetUpdated,
 }) => {
   const [asset, setAsset] = useState<Asset | null>(initialAsset);
@@ -818,14 +821,37 @@ export const AssetDetailView: React.FC<AssetDetailViewProps> = ({
           <div className="min-w-0">
             <div className="text-[11px] font-medium text-slate-400 mb-1">Asignado a</div>
             {asset.assigned_to_name ? (
-              <div className="font-semibold text-[#5B4FE9] truncate" title={asset.assigned_to_name}>
-                {asset.assigned_to_name}
-              </div>
+              asset.assigned_to_user_id && onNavigate && !hideActions ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('users', { userId: asset.assigned_to_user_id! })}
+                  className="font-semibold text-[#5B4FE9] hover:underline truncate text-left max-w-full block"
+                  title="Ver colaborador"
+                >
+                  {asset.assigned_to_name}
+                </button>
+              ) : (
+                <div className="font-semibold text-[#5B4FE9] truncate" title={asset.assigned_to_name}>
+                  {asset.assigned_to_name}
+                </div>
+              )
             ) : asset.assigned_to_workstation_name ? (
-              <div className="inline-flex items-center gap-1 font-semibold text-[#5B4FE9] truncate">
-                <DesktopTower weight="duotone" className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{asset.assigned_to_workstation_name}</span>
-              </div>
+              asset.assigned_to_workstation_id && onNavigate && !hideActions ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('workstations', { workstationId: asset.assigned_to_workstation_id! })}
+                  className="inline-flex items-center gap-1 font-semibold text-[#5B4FE9] hover:underline truncate max-w-full"
+                  title="Ver workstation"
+                >
+                  <DesktopTower weight="duotone" className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{asset.assigned_to_workstation_name}</span>
+                </button>
+              ) : (
+                <div className="inline-flex items-center gap-1 font-semibold text-[#5B4FE9] truncate">
+                  <DesktopTower weight="duotone" className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{asset.assigned_to_workstation_name}</span>
+                </div>
+              )
             ) : (
               <div className="font-medium text-slate-400 italic">En Stock</div>
             )}
@@ -840,8 +866,24 @@ export const AssetDetailView: React.FC<AssetDetailViewProps> = ({
           <div className="min-w-0">
             <div className="text-[11px] font-medium text-slate-400 mb-1">Ubicación / Área</div>
             <div className="font-semibold text-slate-900 truncate" title={`${asset.location} ${asset.department || ''}`}>
-              {asset.location}
-              {asset.department ? ` · ${asset.department}` : ''}
+              <span>{asset.location}</span>
+              {asset.department && (
+                <>
+                  <span> · </span>
+                  {onNavigate && !hideActions ? (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('departments', { departmentName: asset.department })}
+                      className="text-[#5B4FE9] hover:underline font-semibold"
+                      title="Ver departamento"
+                    >
+                      {asset.department}
+                    </button>
+                  ) : (
+                    <span>{asset.department}</span>
+                  )}
+                </>
+              )}
             </div>
           </div>
 

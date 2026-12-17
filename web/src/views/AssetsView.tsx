@@ -94,6 +94,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
           }}
           onPrintLabel={(a) => setBarcodeModalAsset(a)}
           onOpenMaintenance={onOpenMaintenance}
+          onNavigate={onNavigate}
           onAssetUpdated={() => loadData()}
         />
       ) : (
