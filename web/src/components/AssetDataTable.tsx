@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   MagnifyingGlass,
   Funnel,
@@ -16,7 +16,7 @@ import {
   FileText,
   ArrowSquareOut,
 } from '@phosphor-icons/react';
-import { Asset, AssetStatus } from '../types';
+import { Asset, AssetNavigationFilters, AssetStatus } from '../types';
 import { HardwareIcon, BrandTag } from './HardwareIcon';
 import { CopyButton } from './CopyButton';
 import { exportAssetsToExcel } from '../utils/exportExcel';
@@ -49,6 +49,8 @@ interface AssetDataTableProps {
   hiddenColumns?: ColumnConfig['id'][];
   actionsHeaderLabel?: string;
   includeInvoiceInExport?: boolean;
+  initialFilters?: AssetNavigationFilters | null;
+  filterNonce?: number;
   headerActions?: React.ReactNode;
   renderActions?: (asset: Asset) => React.ReactNode;
   onSelectAsset?: (asset: Asset) => void;
@@ -63,18 +65,32 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
   hiddenColumns = [],
   actionsHeaderLabel = 'Acciones',
   includeInvoiceInExport = false,
+  initialFilters,
+  filterNonce,
   headerActions,
   renderActions,
   onSelectAsset,
 }) => {
   // Filtros instantáneos
-  const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [locationFilter, setLocationFilter] = useState('');
-  const [departmentFilter, setDepartmentFilter] = useState('');
+  const [search, setSearch] = useState(() => initialFilters?.search ?? '');
+  const [categoryFilter, setCategoryFilter] = useState(() => initialFilters?.category ?? '');
+  const [categoriesFilter, setCategoriesFilter] = useState<string[]>(() => initialFilters?.categories ?? []);
+  const [statusFilter, setStatusFilter] = useState(() => initialFilters?.status ?? '');
+  const [locationFilter, setLocationFilter] = useState(() => initialFilters?.location ?? '');
+  const [departmentFilter, setDepartmentFilter] = useState(() => initialFilters?.department ?? '');
   const [filtersOpen, setFiltersOpen] = useState(true);
   const [exporting, setExporting] = useState(false);
+
+  useEffect(() => {
+    if (initialFilters === undefined) return;
+    setSearch(initialFilters?.search ?? '');
+    setCategoryFilter(initialFilters?.category ?? '');
+    setCategoriesFilter(initialFilters?.categories ?? []);
+    setStatusFilter(initialFilters?.status ?? '');
+    setLocationFilter(initialFilters?.location ?? '');
+    setDepartmentFilter(initialFilters?.department ?? '');
+    setPage(1);
+  }, [initialFilters, filterNonce]);
 
   // Agrupación, ordenamiento, columnas y paginación
   const [groupBy, setGroupBy] = useState<GroupByOption>('none');
@@ -95,20 +111,23 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
   const [pageSize, setPageSize] = useState(25);
   const [page, setPage] = useState(1);
 
-  const uniqueCategories = useMemo(
-    () => Array.from(new Set(assets.map((a) => a.category).filter(Boolean))).sort(),
-    [assets]
-  );
-  const uniqueDepartments = useMemo(
-    () => Array.from(new Set(assets.map((a) => a.department).filter(Boolean) as string[])).sort(),
-    [assets]
-  );
+  const uniqueCategories = useMemo(() => {
+    const set = new Set(assets.map((a) => a.category).filter(Boolean));
+    if (categoryFilter) set.add(categoryFilter);
+    return Array.from(set).sort();
+  }, [assets, categoryFilter]);
+  const uniqueDepartments = useMemo(() => {
+    const set = new Set(assets.map((a) => a.department).filter(Boolean) as string[]);
+    if (departmentFilter) set.add(departmentFilter);
+    return Array.from(set).sort();
+  }, [assets, departmentFilter]);
 
   // Filtrado instantáneo en memoria
   const filteredAssets = useMemo(() => {
     const q = search.trim().toLowerCase();
     return assets.filter((a) => {
       if (categoryFilter && a.category !== categoryFilter) return false;
+      if (categoriesFilter.length > 0 && !categoriesFilter.includes(a.category)) return false;
       if (statusFilter && a.status !== statusFilter) return false;
       if (locationFilter && a.location !== locationFilter) return false;
       if (departmentFilter && (a.department || '') !== departmentFilter) return false;
@@ -128,7 +147,7 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
         (a.invoice_vendor || '').toLowerCase().includes(q)
       );
     });
-  }, [assets, search, categoryFilter, statusFilter, locationFilter, departmentFilter]);
+  }, [assets, search, categoryFilter, categoriesFilter, statusFilter, locationFilter, departmentFilter]);
 
   // Ordenamiento
   const sortedAssets = useMemo(() => {
@@ -178,6 +197,7 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
 
   const activeFilterCount =
     (categoryFilter ? 1 : 0) +
+    (categoriesFilter.length > 0 ? 1 : 0) +
     (statusFilter ? 1 : 0) +
     (locationFilter ? 1 : 0) +
     (departmentFilter ? 1 : 0);
@@ -195,6 +215,7 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
   const resetFilters = () => {
     setSearch('');
     setCategoryFilter('');
+    setCategoriesFilter([]);
     setStatusFilter('');
     setLocationFilter('');
     setDepartmentFilter('');
@@ -450,6 +471,22 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
           <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#F3F2FF] text-[#4F46E5] border border-[#E4E2F8] tabular-nums">
             {totalCount}
           </span>
+          {categoriesFilter.length > 0 && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+              <span>Otros (&lt; 5%): {categoriesFilter.join(', ')}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setCategoriesFilter([]);
+                  setPage(1);
+                }}
+                aria-label="Quitar filtro de categorías menores"
+                className="text-amber-700 hover:text-rose-600"
+              >
+                <X weight="bold" className="w-3 h-3" />
+              </button>
+            </span>
+          )}
           {(search || activeFilterCount > 0) && (
             <button
               type="button"
@@ -611,6 +648,7 @@ export const AssetDataTable: React.FC<AssetDataTableProps> = ({
             value={categoryFilter}
             onChange={(e) => {
               setCategoryFilter(e.target.value);
+              setCategoriesFilter([]);
               setPage(1);
             }}
             aria-label="Filtrar por categoría"

@@ -396,3 +396,20 @@ export interface AuthAccountPayload {
   location_scope: string;
   active: boolean;
 }
+
+export interface AssetNavigationFilters {
+  category?: string;
+  categories?: string[];
+  status?: string;
+  location?: string;
+  department?: string;
+  search?: string;
+  assetId?: string;
+}
+
+export interface NavigationOptions {
+  assetFilters?: AssetNavigationFilters;
+  userId?: string;
+  workstationId?: string;
+  departmentName?: string;
+}

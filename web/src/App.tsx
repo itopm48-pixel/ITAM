@@ -17,7 +17,14 @@ import { AccountsView } from './views/AccountsView';
 import { LoginView } from './views/LoginView';
 import { ScannerModal } from './components/ScannerModal';
 import { api } from './api';
-import { Asset, AuditCampaign, AuthAccount, User } from './types';
+import {
+  Asset,
+  AssetNavigationFilters,
+  AuditCampaign,
+  AuthAccount,
+  NavigationOptions,
+  User,
+} from './types';
 
 const VIEW_TO_PATH: Record<NavView, string> = {
   dashboard: '/',
@@ -75,12 +82,35 @@ export const App: React.FC = () => {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [maintenancePrefillAsset, setMaintenancePrefillAsset] = useState<Asset | null>(null);
+  const [assetNavFilters, setAssetNavFilters] = useState<AssetNavigationFilters | null>(null);
+  const [selectedUserIdNav, setSelectedUserIdNav] = useState<string | null>(null);
+  const [selectedWorkstationIdNav, setSelectedWorkstationIdNav] = useState<string | null>(null);
+  const [selectedDeptNav, setSelectedDeptNav] = useState<string | null>(null);
+  const [navNonce, setNavNonce] = useState(0);
 
-  const navigateTo = (view: NavView) => {
+  const navigateTo = (view: NavView, opts?: NavigationOptions) => {
     setCurrentView(view);
-    const targetPath = VIEW_TO_PATH[view] || '/';
+    setNavNonce((n) => n + 1);
+
+    let targetPath = VIEW_TO_PATH[view] || '/';
+    if (view === 'assets') {
+      setAssetNavFilters(opts?.assetFilters ?? null);
+    } else if (view === 'users') {
+      const uid = opts?.userId ?? null;
+      setSelectedUserIdNav(uid);
+      targetPath = uid ? `/colaboradores/${encodeURIComponent(uid)}` : '/colaboradores';
+    } else if (view === 'workstations') {
+      const wid = opts?.workstationId ?? null;
+      setSelectedWorkstationIdNav(wid);
+      targetPath = wid ? `/workstations/${encodeURIComponent(wid)}` : '/workstations';
+    } else if (view === 'departments') {
+      const dname = opts?.departmentName ?? null;
+      setSelectedDeptNav(dname);
+      targetPath = dname ? `/departamentos/${encodeURIComponent(dname)}` : '/departamentos';
+    }
+
     if (window.location.pathname !== targetPath) {
-      window.history.pushState({ view }, '', targetPath);
+      window.history.pushState({ view, opts }, '', targetPath);
     }
   };
 
@@ -307,6 +337,9 @@ export const App: React.FC = () => {
           )}
           {currentView === 'assets' && (
             <AssetsView
+              initialFilters={assetNavFilters}
+              filterNonce={navNonce}
+              onNavigate={navigateTo}
               onOpenMaintenance={(asset) => {
                 setMaintenancePrefillAsset(asset);
                 navigateTo('maintenance');

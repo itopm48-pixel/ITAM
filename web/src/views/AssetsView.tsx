@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Barcode, PencilSimple, Trash, ArrowsClockwise, Wrench, Eye } from '@phosphor-icons/react';
-import { Asset, User } from '../types';
+import { Asset, AssetNavigationFilters, NavigationOptions, User } from '../types';
+import { NavView } from '../components/Sidebar';
 import { api } from '../api';
 import { AssetFormModal } from '../components/AssetFormModal';
 import { BarcodeStickerModal } from '../components/BarcodeStickerModal';
@@ -9,9 +10,17 @@ import { AssetDetailView } from './AssetDetailView';
 
 interface AssetsViewProps {
   onOpenMaintenance?: (asset: Asset) => void;
+  initialFilters?: AssetNavigationFilters | null;
+  filterNonce?: number;
+  onNavigate?: (view: NavView, opts?: NavigationOptions) => void;
 }
 
-export const AssetsView: React.FC<AssetsViewProps> = ({ onOpenMaintenance }) => {
+export const AssetsView: React.FC<AssetsViewProps> = ({
+  onOpenMaintenance,
+  initialFilters,
+  filterNonce,
+  onNavigate,
+}) => {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
@@ -20,11 +29,23 @@ export const AssetsView: React.FC<AssetsViewProps> = ({ onOpenMaintenance }) => 
   const [assetToEdit, setAssetToEdit] = useState<Asset | null>(null);
   const [barcodeModalAsset, setBarcodeModalAsset] = useState<Asset | null>(null);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
+  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(() => initialFilters?.assetId ?? null);
   const [detailRefreshKey, setDetailRefreshKey] = useState(0);
 
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    if (initialFilters?.assetId) {
+      setSelectedAssetId(initialFilters.assetId);
+      const found = assets.find((a) => a.id === initialFilters.assetId) || null;
+      setSelectedAsset(found);
+    } else if (filterNonce !== undefined) {
+      setSelectedAssetId(null);
+      setSelectedAsset(null);
+    }
+  }, [initialFilters, filterNonce]);
 
   const loadData = async () => {
     try {
@@ -53,15 +74,20 @@ export const AssetsView: React.FC<AssetsViewProps> = ({ onOpenMaintenance }) => 
 
   const laptops = assets.filter((a) => a.category === 'LAPTOP');
 
+  const activeDetailId = selectedAsset?.id || selectedAssetId;
+
   return (
     <>
-      {selectedAsset ? (
+      {activeDetailId ? (
         <AssetDetailView
-          assetId={selectedAsset.id}
-          initialAsset={selectedAsset}
+          assetId={activeDetailId}
+          initialAsset={selectedAsset || assets.find((a) => a.id === activeDetailId) || null}
           backLabel="Inventario"
           refreshKey={detailRefreshKey}
-          onBack={() => setSelectedAsset(null)}
+          onBack={() => {
+            setSelectedAsset(null);
+            setSelectedAssetId(null);
+          }}
           onEdit={(a) => {
             setAssetToEdit(a);
             setFormOpen(true);
@@ -76,7 +102,12 @@ export const AssetsView: React.FC<AssetsViewProps> = ({ onOpenMaintenance }) => 
             title="Inventario General de Activos"
             assets={assets}
             loading={loading}
-            onSelectAsset={(a) => setSelectedAsset(a)}
+            initialFilters={initialFilters}
+            filterNonce={filterNonce}
+            onSelectAsset={(a) => {
+              setSelectedAsset(a);
+              setSelectedAssetId(a.id);
+            }}
             headerActions={
               <div className="flex items-center gap-2">
                 <button
@@ -105,7 +136,10 @@ export const AssetsView: React.FC<AssetsViewProps> = ({ onOpenMaintenance }) => 
               <>
                 <button
                   type="button"
-                  onClick={() => setSelectedAsset(a)}
+                  onClick={() => {
+                    setSelectedAsset(a);
+                    setSelectedAssetId(a.id);
+                  }}
                   aria-label={`Ver información de ${a.asset_tag}`}
                   className="p-1.5 text-slate-500 hover:text-[#5B4FE9] hover:bg-[#F3F2FF] rounded-lg transition"
                   title="Ver Información del Activo"
