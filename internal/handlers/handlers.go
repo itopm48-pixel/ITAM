@@ -1,3 +1,5 @@
+// Package handlers implementa los controladores HTTP REST, middlewares de
+// autenticación/RBAC y helpers de respuesta JSON para Opti ITAM.
 package handlers
 
 import (
@@ -7,12 +9,15 @@ import (
 	"time"
 )
 
+// AppHandler agrupa las dependencias compartidas por todos los endpoints HTTP
+// (conexión SQLite, directorio de uploads y URL remota en Modo Satélite).
 type AppHandler struct {
 	DB         *sql.DB
 	UploadsDir string
 	RemoteURL  string
 }
 
+// NewAppHandler crea una instancia de AppHandler con la base de datos y carpeta de archivos.
 func NewAppHandler(db *sql.DB, uploadsDir string) *AppHandler {
 	return &AppHandler{
 		DB:         db,

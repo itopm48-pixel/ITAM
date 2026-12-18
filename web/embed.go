@@ -1,3 +1,5 @@
+// Package web incrusta el bundle compilado del frontend React (web/dist) dentro
+// del binario único de Go mediante embed.FS.
 package web
 
 import (

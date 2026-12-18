@@ -14,6 +14,7 @@ import (
 	"opti-itam/internal/models"
 )
 
+// DepartmentSummary resume el conteo de activos directos, en colaboradores y tipo de área.
 type DepartmentSummary struct {
 	Name         string `json:"name"`
 	TotalAssets  int    `json:"total_assets"`
@@ -24,11 +25,13 @@ type DepartmentSummary struct {
 	AreaType     string `json:"area_type"`
 }
 
+// DepartmentUserGroup agrupa a un colaborador y los activos bajo su resguardo dentro de un área.
 type DepartmentUserGroup struct {
 	User   models.User    `json:"user"`
 	Assets []models.Asset `json:"assets"`
 }
 
+// DepartmentDiagramResponse contiene la topología de nodos, aristas y resumen de un departamento o site.
 type DepartmentDiagramResponse struct {
 	Department   string                `json:"department"`
 	DirectAssets []models.Asset        `json:"direct_assets"`
@@ -38,6 +41,7 @@ type DepartmentDiagramResponse struct {
 	Summary      map[string]int        `json:"summary"`
 }
 
+// AssignDepartmentRequest representa la solicitud para asignar un activo directamente a un departamento o bodega.
 type AssignDepartmentRequest struct {
 	AssetID    string `json:"asset_id"`
 	Department string `json:"department"`
@@ -46,6 +50,7 @@ type AssignDepartmentRequest struct {
 	Notes      string `json:"notes"`
 }
 
+// CreateDepartmentRequest representa el payload para dar de alta un nuevo departamento o site.
 type CreateDepartmentRequest struct {
 	Name string `json:"name"`
 }

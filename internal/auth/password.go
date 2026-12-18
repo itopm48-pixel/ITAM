@@ -1,3 +1,6 @@
+// Package auth provee utilidades criptográficas basadas únicamente en la
+// librería estándar de Go para hashing PBKDF2-HMAC-SHA256 y generación de
+// tokens de sesión seguros.
 package auth
 
 import (

@@ -1,3 +1,6 @@
+// Package db gestiona la conexión SQLite3 sin CGO (modernc.org/sqlite), los
+// pragmas de bajo consumo y modo WAL para Raspberry Pi, así como las migraciones
+// DDL embebidas y datos semilla iniciales.
 package db
 
 import (

@@ -81,11 +81,13 @@ func (h *AppHandler) CreateCampaign(w http.ResponseWriter, r *http.Request) {
 }
 
 // GetCampaign obtiene detalles de la campaña y sus escaneos
+// GetCampaignByID consulta una campaña de auditoría por su identificador y envía su detalle JSON.
 func (h *AppHandler) GetCampaign(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	h.GetCampaignByID(w, id)
 }
 
+// GetCampaignByID recupera de SQLite la campaña indicada junto con sus escaneos y conteos.
 func (h *AppHandler) GetCampaignByID(w http.ResponseWriter, id string) {
 	var c models.AuditCampaign
 	var closedAtStr *string

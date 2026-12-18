@@ -1,3 +1,5 @@
+// Package models define las entidades de dominio, constantes de estado y DTOs
+// JSON compartidos entre la capa de base de datos SQLite y los handlers HTTP.
 package models
 
 import (
@@ -111,6 +113,7 @@ type Asset struct {
 	Children         []Asset         `json:"children,omitempty"`
 }
 
+// UpdateAssetInvoiceRequest contiene los metadatos de facturación vinculados a un activo.
 type UpdateAssetInvoiceRequest struct {
 	InvoiceNumber   string  `json:"invoice_number"`
 	InvoiceURL      string  `json:"invoice_url"`
@@ -188,11 +191,13 @@ type DiagramNode struct {
 	Data     map[string]interface{} `json:"data"`
 }
 
+// NodePosition define las coordenadas X/Y de un nodo dentro del diagrama React Flow.
 type NodePosition struct {
 	X float64 `json:"x"`
 	Y float64 `json:"y"`
 }
 
+// DiagramEdge representa una arista de conexión entre dos nodos en React Flow.
 type DiagramEdge struct {
 	ID        string `json:"id"`
 	Source    string `json:"source"`
@@ -202,6 +207,7 @@ type DiagramEdge struct {
 	Style     string `json:"style,omitempty"`
 }
 
+// UserDiagramResponse agrupa al colaborador, los nodos/aristas y el resumen de su diagrama de custodia.
 type UserDiagramResponse struct {
 	User     User          `json:"user"`
 	Nodes    []DiagramNode `json:"nodes"`
@@ -221,7 +227,7 @@ type ResponsivaPayload struct {
 	PendingHistoryID   string `json:"pending_history_id,omitempty"`
 }
 
-// Request DTOs
+// CreateUserRequest representa el payload para registrar un nuevo colaborador.
 type CreateUserRequest struct {
 	EmployeeCode string `json:"employee_code"`
 	FullName     string `json:"full_name"`
@@ -231,6 +237,7 @@ type CreateUserRequest struct {
 	Location     string `json:"location"`
 }
 
+// UpdateUserRequest representa el payload para actualizar datos o vigencia de un colaborador.
 type UpdateUserRequest struct {
 	EmployeeCode string `json:"employee_code"`
 	FullName     string `json:"full_name"`
@@ -241,6 +248,7 @@ type UpdateUserRequest struct {
 	IsActive     bool   `json:"is_active"`
 }
 
+// CreateAssetRequest representa el payload para dar de alta un activo en el inventario.
 type CreateAssetRequest struct {
 	AssetTag         string          `json:"asset_tag"`
 	SerialNumber     string          `json:"serial_number"`
@@ -259,6 +267,7 @@ type CreateAssetRequest struct {
 	WarrantyExpiry   *string         `json:"warranty_expiry"`
 }
 
+// UpdateAssetRequest representa el payload para editar los atributos y custodia de un activo existente.
 type UpdateAssetRequest struct {
 	AssetTag         string          `json:"asset_tag"`
 	SerialNumber     string          `json:"serial_number"`
@@ -277,6 +286,7 @@ type UpdateAssetRequest struct {
 	WarrantyExpiry   *string         `json:"warranty_expiry"`
 }
 
+// AssignAssetRequest representa la solicitud para asignar un activo a un colaborador.
 type AssignAssetRequest struct {
 	AssetID       string  `json:"asset_id"`
 	UserID        string  `json:"user_id"`
@@ -285,6 +295,7 @@ type AssignAssetRequest struct {
 	Notes         string  `json:"notes"`
 }
 
+// UnassignAssetRequest representa la solicitud para liberar un activo hacia stock o mantenimiento.
 type UnassignAssetRequest struct {
 	AssetID    string `json:"asset_id"`
 	NextStatus string `json:"next_status"` // AVAILABLE o MAINTENANCE
@@ -292,6 +303,7 @@ type UnassignAssetRequest struct {
 	Notes      string `json:"notes"`
 }
 
+// SwapAssetRequest define la transacción atómica de reemplazo de equipo para un colaborador.
 type SwapAssetRequest struct {
 	UserID                  string  `json:"user_id"`
 	OldAssetID              string  `json:"old_asset_id"`
@@ -301,18 +313,20 @@ type SwapAssetRequest struct {
 	Notes                   string  `json:"notes"`
 }
 
+// ScanAssetRequest representa la lectura física de un tag durante una campaña de auditoría.
 type ScanAssetRequest struct {
 	AssetTag        string  `json:"asset_tag"`
 	FoundWithUserID *string `json:"found_with_user_id"`
 	FoundLocation   string  `json:"found_location"`
 }
 
+// ResolveDiscrepancyRequest define la acción de conciliación aplicada sobre una discrepancia de auditoría.
 type ResolveDiscrepancyRequest struct {
 	Action string `json:"action"` // ACCEPT_PHYSICAL, MARK_LOST, KEEP_LOGICAL
 	Notes  string `json:"notes"`
 }
 
-// KPI Dashboard Stats
+// DashboardStats concentra los indicadores KPI de inventario, auditorías y garantías para el panel principal.
 type DashboardStats struct {
 	TotalAssets                int            `json:"total_assets"`
 	CategoryCounts             map[string]int `json:"category_counts"`
@@ -339,6 +353,7 @@ type AlertItem struct {
 	Date        time.Time `json:"date"`
 }
 
+// Consumable representa un consumible de impresión (tóner, cartucho o cinta) en inventario.
 type Consumable struct {
 	ID               string    `json:"id"`
 	Code             string    `json:"code"`
@@ -358,6 +373,7 @@ type Consumable struct {
 	UpdatedAt        time.Time `json:"updated_at"`
 }
 
+// ConsumableMovement registra una entrada o salida de stock de consumibles.
 type ConsumableMovement struct {
 	ID             string    `json:"id"`
 	ConsumableID   string    `json:"consumable_id"`
@@ -373,6 +389,7 @@ type ConsumableMovement struct {
 	CreatedAt      time.Time `json:"created_at"`
 }
 
+// CreateConsumableRequest representa el payload para registrar un consumible en el catálogo.
 type CreateConsumableRequest struct {
 	Code             string `json:"code"`
 	Name             string `json:"name"`
@@ -389,6 +406,7 @@ type CreateConsumableRequest struct {
 	Notes            string  `json:"notes"`
 }
 
+// ConsumableMovementRequest representa el payload para registrar un movimiento de entrada o salida de consumible.
 type ConsumableMovementRequest struct {
 	MovementType   string  `json:"movement_type"`
 	Quantity       int     `json:"quantity"`
@@ -397,6 +415,7 @@ type ConsumableMovementRequest struct {
 	Notes          string  `json:"notes"`
 }
 
+// MaintenanceRecord representa una orden de mantenimiento o reparación de hardware.
 type MaintenanceRecord struct {
 	ID               string    `json:"id"`
 	Folio            string    `json:"folio"`
@@ -423,6 +442,7 @@ type MaintenanceRecord struct {
 	UpdatedAt        time.Time `json:"updated_at"`
 }
 
+// MaintenanceRequest representa el payload para crear o actualizar una orden de mantenimiento.
 type MaintenanceRequest struct {
 	AssetID          *string `json:"asset_id,omitempty"`
 	AssetTag         string  `json:"asset_tag"`
@@ -446,6 +466,7 @@ type MaintenanceRequest struct {
 	SyncAssetStatus  string  `json:"sync_asset_status,omitempty"`
 }
 
+// Workstation representa una estación de trabajo con cuenta vinculada, enrolamiento y periféricos.
 type Workstation struct {
 	ID              string    `json:"id"`
 	Code            string    `json:"code"`
@@ -465,6 +486,7 @@ type Workstation struct {
 	PeripheralsCount int      `json:"peripherals_count"`
 }
 
+// CreateWorkstationRequest representa el payload para crear una nueva Workstation.
 type CreateWorkstationRequest struct {
 	Code           string `json:"code"`
 	Name           string `json:"name"`
@@ -475,6 +497,7 @@ type CreateWorkstationRequest struct {
 	Notes          string `json:"notes"`
 }
 
+// UpdateWorkstationRequest representa el payload para actualizar una Workstation existente.
 type UpdateWorkstationRequest struct {
 	Code           string `json:"code"`
 	Name           string `json:"name"`
@@ -486,6 +509,7 @@ type UpdateWorkstationRequest struct {
 	IsActive       bool   `json:"is_active"`
 }
 
+// WorkstationDiagramResponse agrupa la estación, nodos/aristas React Flow y resumen de equipos conectados.
 type WorkstationDiagramResponse struct {
 	Workstation Workstation    `json:"workstation"`
 	Nodes       []DiagramNode  `json:"nodes"`
@@ -512,11 +536,13 @@ type AuthAccount struct {
 	UpdatedAt       time.Time  `json:"updated_at"`
 }
 
+// LoginRequest contiene las credenciales enviadas al iniciar sesión en Opti ITAM.
 type LoginRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
 }
 
+// CreateAccountRequest representa el payload para crear una nueva cuenta de acceso y sus permisos RBAC.
 type CreateAccountRequest struct {
 	Username        string   `json:"username"`
 	FullName        string   `json:"full_name"`
@@ -531,6 +557,7 @@ type CreateAccountRequest struct {
 	Active          *bool    `json:"active"`
 }
 
+// UpdateAccountRequest representa el payload para modificar datos, permisos o contraseña de una cuenta.
 type UpdateAccountRequest struct {
 	FullName        string   `json:"full_name"`
 	Password        string   `json:"password,omitempty"`
@@ -544,6 +571,7 @@ type UpdateAccountRequest struct {
 	Active          bool     `json:"active"`
 }
 
+// ChangePasswordRequest contiene la contraseña actual y la nueva para el cambio de clave de sesión.
 type ChangePasswordRequest struct {
 	CurrentPassword string `json:"current_password"`
 	NewPassword     string `json:"new_password"`
