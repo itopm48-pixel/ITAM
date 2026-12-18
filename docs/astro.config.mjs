@@ -25,11 +25,11 @@ export default defineConfig({
 			sidebar: [
 				{
 					label: 'Inicio / Guías',
-					autogenerate: { directory: 'guides' },
+					items: [{ autogenerate: { directory: 'guides' } }],
 				},
 				{
 					label: 'Referencia de Paquetes',
-					autogenerate: { directory: 'reference' },
+					items: [{ autogenerate: { directory: 'reference' } }],
 				},
 			],
 		}),
