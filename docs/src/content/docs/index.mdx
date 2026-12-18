@@ -1,40 +1,58 @@
 ---
-title: Welcome to Starlight
-description: Get started building your docs site with Starlight.
-template: splash # Remove or comment out this line to display the site sidebar on this page.
+title: Opti ITAM
+description: Sistema autohospedado de gestión de activos de TI, custodia, auditorías y responsivas en Go + SQLite WAL + React.
+template: splash
 hero:
-  tagline: Congrats on setting up a new Starlight project!
-  image:
-    file: ../../assets/houston.webp
+  tagline: "Plataforma monolítica de gestión de activos de TI (ITAM), custodia, estaciones de trabajo, auditorías físicas y cartas responsivas en Go 1.23, SQLite3 WAL y React, optimizada para Raspberry Pi ARM64 (< 40 MB RAM)."
   actions:
-    - text: Example Guide
-      link: /guides/example/
+    - text: Empezar ahora
+      link: /guides/getting-started/
       icon: right-arrow
-    - text: Read the Starlight docs
-      link: https://starlight.astro.build
-      icon: external
+    - text: Referencia de Paquetes Go
+      link: /reference/
+      icon: open-book
       variant: minimal
 ---
 
-import { Card, CardGrid } from '@astrojs/starlight/components';
+import { Aside, Badge, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-## Next steps
+## Capacidades técnicas principales
 
 <CardGrid stagger>
-	<Card title="Update content" icon="pencil">
-		Edit `src/content/docs/index.mdx` to see this page change.
-	</Card>
-	<Card title="Change page layout" icon="document">
-		Delete `template: splash` in `src/content/docs/index.mdx` to display a
-		sidebar on this page.
-	</Card>
-	<Card title="Add new content" icon="add-document">
-		Add Markdown or MDX files to `src/content/docs` to create new pages.
-	</Card>
-	<Card title="Configure your site" icon="setting">
-		Edit your `sidebar` and other config in `astro.config.mjs`.
-	</Card>
-	<Card title="Read the docs" icon="open-book">
-		Learn more in [the Starlight Docs](https://starlight.astro.build/).
-	</Card>
+  <Card title="Binario único con embed.FS" icon="rocket">
+    El frontend compilado en <code>web/dist/</code> se incrusta directamente dentro del binario de Go mediante <code>embed.FS</code> en <code>opti-itam/web</code>, eliminando servidores Node en producción y sirviendo la SPA desde el mismo servidor HTTP.
+  </Card>
+  <Card title="SQLite3 WAL sin CGO" icon="setting">
+    Opera sobre <code>modernc.org/sqlite</code> (CGO deshabilitado) con modo WAL, claves foráneas activas, límite estricto de conexiones y caché ajustada a ~2 MB para hardware embebido.
+  </Card>
+  <Card title="Seguridad PBKDF2 y RBAC" icon="approve-check">
+    Derivación de contraseñas con <code>PBKDF2-HMAC-SHA256</code> (100,000 iteraciones en stdlib pura en <code>internal/auth</code>), sesiones HTTP mediante cookies y permisos granulares por vista y acción.
+  </Card>
+  <Card title="Operación integral e impresión térmica" icon="laptop">
+    Cubre inventario, Finanzas, Colaboradores, Workstations, Mantenimiento, Tóners, Auditorías físicas con resolución en 1 clic, Responsivas y etiquetas <strong>Brother PT-D410</strong> vía Modo Satélite.
+  </Card>
+</CardGrid>
+
+<Aside type="tip" title="Toolchain del proyecto">
+  <Badge text="Go 1.23+" variant="note" /> <Badge text="chi/v5" variant="tip" /> <Badge text="SQLite3 WAL" variant="success" /> <Badge text="React 18 + Vite" variant="caution" />
+</Aside>
+
+## Explorar la documentación
+
+<CardGrid>
+  <LinkCard
+    title="Primeros pasos y despliegue"
+    description="Requisitos, flags CLI (-remote, -port), variables de entorno, compilación nativa, Docker ARM64 y regeneración de docs."
+    href="/guides/getting-started/"
+  />
+  <LinkCard
+    title="Arquitectura del sistema"
+    description="Estructura real de directorios, flujo HTTP y SQLite WAL, diagrama Mermaid y mapa de endpoints /api."
+    href="/guides/architecture/"
+  />
+  <LinkCard
+    title="Referencia automática de Go"
+    description="Documentación generada con gomarkdoc para internal/auth, internal/db, internal/handlers, internal/models y web."
+    href="/reference/"
+  />
 </CardGrid>

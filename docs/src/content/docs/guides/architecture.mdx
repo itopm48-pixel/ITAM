@@ -1,0 +1,138 @@
+---
+title: Arquitectura del Sistema
+description: Estructura de directorios, flujo de peticiones HTTP, SQLite WAL sin CGO y esquema de seguridad RBAC en Opti ITAM.
+sidebar:
+  order: 2
+---
+
+import { Aside, Card, CardGrid, FileTree, LinkCard, TabItem, Tabs } from '@astrojs/starlight/components';
+import Mermaid from '../../../components/Mermaid.astro';
+
+**Opti ITAM** está diseñado como un monolito modular en Go pensado para correr con huella mínima de memoria (&lt; 40 MB RAM en Raspberry Pi ARM64) sin dependencias externas en tiempo de ejecución.
+
+## Estructura del repositorio
+
+<FileTree>
+- cmd/
+  - server/
+    - main.go Punto de entrada, flags CLI, router chi y SPA fallback
+- internal/
+  - auth/
+    - password.go Hash PBKDF2-HMAC-SHA256 y generación de tokens hex
+  - db/
+    - db.go Conexión SQLite sin CGO, pragmas WAL y migraciones
+    - schema.sql Definición DDL de tablas e índices
+    - seed.sql Datos semilla iniciales
+  - handlers/
+    - handlers.go AppHandler, JSONResponse y helpers comunes
+    - auth.go Login, sesiones por cookie, RBAC y gestión de cuentas
+    - assets.go Inventario, tags, facturas, íconos y swap atómico
+    - users.go Colaboradores, diagramas React Flow y datos de responsivas
+    - workstations.go Estaciones de trabajo, enrolamiento y diagramas
+    - departments.go Áreas, bodegas y resúmenes por departamento
+    - audits.go Campañas físicas y escaneo dirigido
+    - responsivas.go Carga y descarga segura de documentos firmados
+    - maintenance.go Órdenes de mantenimiento preventivo/correctivo
+    - consumables.go Stock y movimientos de tóners y cartuchos
+    - stats.go Métricas de dashboard y alertas preventivas
+    - brother_print.go Integración con scripts de impresión Brother PT-D410
+  - models/
+    - models.go Entidades de dominio y DTOs JSON
+- web/
+  - embed.go Directiva go:embed all:dist y GetFileSystem()
+  - src/ Aplicación React 18 + TypeScript + Vite
+- scripts/
+  - gen-docs.ps1 Generador gomarkdoc para Windows
+  - gen-docs.sh Generador gomarkdoc para Linux/macOS
+  - print_label.ps1 Automatización local de etiquetas Brother PT-D410
+- templates/
+  - etiqueta.lbx Plantilla P-touch para Brother PT-D410
+- docs/ Portal de documentación Astro Starlight
+- Dockerfile Build multi-stage para ARM64
+- docker-compose.yml Despliegue con límite 80M RAM y healthcheck
+- Makefile Targets docs-gen, docs-dev, docs-build y build
+</FileTree>
+
+## Flujo principal de ejecución
+
+En modo servidor central, `cmd/server/main.go` arranca un único proceso HTTP que sirve la API REST protegida por sesión/RBAC y, como fallback SPA, los activos estáticos incrustados en `opti-itam/web`. En **Modo Satélite** (`-remote`), delega `/api/*` al servidor remoto conservando la impresión local en Brother.
+
+<Mermaid
+  caption="Flujo de peticiones en Opti ITAM: SPA embebida, middlewares RBAC, manejadores de dominio, persistencia SQLite WAL y Modo Satélite."
+  chart={`flowchart LR
+    Browser["Navegador / SPA React"] -->|"GET /* (assets & SPA fallback)"| EmbedFS["web.GetFileSystem() (embed.FS)"]
+    Browser -->|"/api/* (JSON + Cookie opti_session)"| Chi["Router chi/v5 + CORS + Timeout 60s"]
+
+    Chi -->|"Público"| AuthPub["/api/health · /api/auth/*"]
+    Chi -->|"RequireAuth + RequirePermission"| Priv["handlers.AppHandler"]
+
+    Priv --> Domain["Assets · Users · Workstations · Audits · Maintenance · Consumables · Responsivas · Stats"]
+    Priv -->|"RequireAdmin"| Accounts["/api/auth/accounts"]
+
+    Domain --> DB["internal/db (modernc.org/sqlite WAL)"]
+    Domain --> Uploads["UPLOADS_DIR (./data/uploads)"]
+    Chi -.->|"Modo Satélite (-remote)"| Proxy["ReverseProxy -> Servidor Central"]
+    Chi -.->|"POST /api/assets/{id}/print-brother"| Brother["Brother PT-D410 (print_label.ps1)"]`}
+/>
+
+## Decisiones técnicas y capas
+
+<Tabs>
+  <TabItem label="SQLite WAL sin CGO">
+    `internal/db/db.go` abre la base con el driver puro `modernc.org/sqlite` (`CGO_ENABLED=0`) permitiendo compilación cruzada directa desde Windows hacia `linux/arm64`.
+
+    Para evitar bloqueos de lectura/escritura y mantener la memoria bajo control en Raspberry Pi, aplica un pool acotado (`SetMaxOpenConns(5)`, `SetMaxIdleConns(2)`) y los siguientes pragmas al iniciar:
+
+    - `PRAGMA journal_mode=WAL;`
+    - `PRAGMA synchronous=NORMAL;`
+    - `PRAGMA foreign_keys=ON;`
+    - `PRAGMA busy_timeout=5000;`
+    - `PRAGMA cache_size=-2000;` *(~2 MB de caché de páginas)*
+  </TabItem>
+
+  <TabItem label="Grupos de API REST (/api)">
+    Todas las rutas privadas pasan por `appHandler.RequireAuth` y `appHandler.RequirePermission` en `cmd/server/main.go`:
+
+    | Prefijo | Responsabilidad | Archivo principal |
+    | --- | --- | --- |
+    | `/api/health` | Estado del servidor y modo SQLite WAL (público) | `cmd/server/main.go` |
+    | `/api/auth/*` | Login, logout, sesión actual, cambio de clave y cuentas RBAC | `internal/handlers/auth.go` |
+    | `/api/stats`, `/api/alerts` | Contadores del Dashboard y alertas preventivas | `internal/handlers/stats.go` |
+    | `/api/assets/*` | CRUD, tag automático, facturas, íconos, historial, assign y swap | `internal/handlers/assets.go` |
+    | `/api/users/*` | Colaboradores, topología React Flow y datos de responsiva | `internal/handlers/users.go` |
+    | `/api/workstations/*` | Estaciones de trabajo, enrolamiento y periféricos | `internal/handlers/workstations.go` |
+    | `/api/departments/*` | Departamentos, bodegas y conjuntos por área | `internal/handlers/departments.go` |
+    | `/api/audits/*`, `/api/discrepancies/*` | Campañas de auditoría física, escaneo y conciliación | `internal/handlers/audits.go` |
+    | `/api/responsivas/*` | Subida y descarga segura de actas firmadas | `internal/handlers/responsivas.go` |
+    | `/api/maintenance/*` | Órdenes de reparación y servicio técnico | `internal/handlers/maintenance.go` |
+    | `/api/consumables/*` | Inventario y movimientos de tóners/cartuchos | `internal/handlers/consumables.go` |
+  </TabItem>
+
+  <TabItem label="Seguridad y RBAC">
+    El paquete `internal/auth` implementa criptografía usando únicamente la librería estándar de Go (`crypto/hmac`, `crypto/sha256`, `crypto/rand`, `crypto/subtle`):
+
+    - **`HashPassword`**: genera un `salt` aleatorio de 16 bytes y deriva 32 bytes con **PBKDF2-HMAC-SHA256** (`100,000` iteraciones), almacenado como `pbkdf2_sha256$<iter>$<salt_hex>$<hash_hex>`.
+    - **`VerifyPassword`**: valida la contraseña en tiempo constante con `subtle.ConstantTimeCompare`.
+    - **`GenerateToken`**: genera identificadores de sesión criptográficos aleatorios para las cookies autenticadas.
+    - **RBAC por cuenta**: cada `AuthAccount` define rol (`ADMIN`, `OPERATOR`, `VIEWER`), módulos permitidos (`allowed_views`), permisos (`can_create`, `can_edit`, `can_delete`) y alcance por sede/departamento.
+  </TabItem>
+</Tabs>
+
+<CardGrid>
+  <Card title="Responsabilidad de internal/handlers" icon="puzzle">
+    Concentra la validación de payloads, reglas de negocio (como sincronización automática de departamento al asignar activos o resolución en 1 clic de discrepancias) y serialización JSON uniforme vía <code>JSONResponse</code>.
+  </Card>
+  <Card title="Responsabilidad de internal/models" icon="document">
+    Define todas las estructuras de dominio (<code>Asset</code>, <code>User</code>, <code>Workstation</code>, <code>MaintenanceRecord</code>, <code>AuthAccount</code>, etc.) compartidas entre base de datos y API.
+  </Card>
+</CardGrid>
+
+<Aside type="note" title="Explora los símbolos reales en Go">
+  Consulta la sección de referencia generada automáticamente con <code>gomarkdoc</code> para ver la firma exacta de cada tipo y función exportada.
+</Aside>
+
+<LinkCard
+  title="Ir a Referencia de Paquetes Go"
+  description="Explora la documentación de internal/auth, internal/db, internal/handlers, internal/models y web."
+  href="/reference/"
+/>

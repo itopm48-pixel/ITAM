@@ -1,0 +1,119 @@
+---
+title: Primeros Pasos
+description: Requisitos, variables de entorno, flags CLI y comandos reales para compilar y ejecutar Opti ITAM.
+sidebar:
+  order: 1
+---
+
+import { Aside, Badge, LinkCard, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+**Opti ITAM** (`module opti-itam`) compila como un único ejecutable en Go que incluye tanto la API REST bajo `/api` como la interfaz SPA de React compilada en `web/dist/`.
+
+## Requisitos previos
+
+- **Go 1.23+** (requerido por `go.mod`; soporta compilación cruzada sin CGO gracias a `modernc.org/sqlite`).
+- **Node.js 20+ y npm** (para compilar el frontend en `web/` y el portal de documentación en `docs/`).
+- **Docker / Docker Compose** *(opcional, recomendado para despliegue en Raspberry Pi ARM64)*.
+- **gomarkdoc** *(opcional, solo para regenerar la referencia de paquetes Go en `docs/src/content/docs/reference/`)*.
+
+## Variables de entorno y flags CLI
+
+En `cmd/server/main.go`, el servidor acepta configuración mediante flags de línea de comandos y variables de entorno:
+
+| Variable / Flag | Valor por defecto | Descripción |
+| --- | --- | --- |
+| `PORT` / `-port` | `8080` | Puerto HTTP donde escucha el servidor web y la API REST. |
+| `DB_PATH` | `./data/opti.db` | Ruta al archivo SQLite3 (se crean el directorio padre, `.db-wal` y `.db-shm` automáticamente). |
+| `UPLOADS_DIR` | `./data/uploads` | Carpeta de almacenamiento para cartas responsivas firmadas, íconos por modelo y adjuntos. |
+| `REMOTE_SERVER` / `-remote` | *(vacío)* | Si se define (ej. `http://192.168.16.132:8080`), arranca en **Modo Satélite** con proxy inverso hacia el servidor central e impresión local **Brother PT-D410**. |
+| `TZ` | `America/Mexico_City` | Zona horaria usada en `docker-compose.yml` para fechas de auditorías y mantenimientos. |
+
+<Aside type="caution" title="Frontend embebido en tiempo de compilación">
+  El paquete <code>opti-itam/web</code> usa <code>//go:embed all:dist</code>. Siempre ejecuta <code>npm run build</code> dentro de <code>web/</code> <strong>antes</strong> de ejecutar <code>go build</code> para que el binario incluya los últimos cambios de la interfaz.
+</Aside>
+
+## Compilación y ejecución
+
+<Tabs>
+  <TabItem label="Ejecución nativa (Go + Vite)">
+    <Steps>
+      1. **Compilar el frontend en `web/`**
+
+         ```bash
+         cd web
+         npm install
+         npm run build
+         cd ..
+         ```
+
+      2. **Compilar el binario único de Go**
+
+         ```bash
+         go build -o opti-itam ./cmd/server
+         ```
+
+         En Windows o con `Makefile`:
+
+         ```bash
+         make build
+         ```
+
+      3. **Ejecutar el servidor**
+
+         ```bash
+         ./opti-itam
+         ```
+
+         Abre `http://localhost:8080`. Si `data/opti.db` no existe o la tabla `users` está vacía, `db.InitDB` ejecuta `schema.sql` y carga los datos iniciales de `seed.sql` automáticamente.
+    </Steps>
+  </TabItem>
+
+  <TabItem label="Docker Compose (ARM64)">
+    El archivo `docker-compose.yml` construye la imagen multi-stage para `TARGETARCH=arm64` con un límite de memoria de `80M` y `healthcheck` sobre `GET /api/health`:
+
+    ```bash
+    docker compose up -d --build
+    ```
+
+    La persistencia de SQLite y uploads se monta automáticamente en `./data:/app/data`.
+  </TabItem>
+
+  <TabItem label="Modo Satélite (Brother PT-D410)">
+    Cuando la impresora térmica **Brother PT-D410** está conectada localmente por USB a una estación Windows mientras la base de datos vive en la Raspberry Pi:
+
+    ```powershell
+    .\opti-itam.exe -remote http://192.168.16.132:8080 -port 8080
+    ```
+
+    En este modo no se abre SQLite local: `POST /api/assets/{id}/print-brother` imprime localmente en la PT-D410 y el resto de rutas `/api/*` se reenvían mediante `httputil.NewSingleHostReverseProxy`.
+  </TabItem>
+</Tabs>
+
+## Regenerar documentación técnica
+
+<Badge text="Makefile" variant="note" /> El repositorio expone comandos rápidos para mantener sincronizada la referencia generada por `gomarkdoc`:
+
+```bash
+# 1. Regenerar docs/src/content/docs/reference/ desde el código Go
+make docs-gen
+
+# 2. Levantar el portal Starlight en modo desarrollo
+make docs-dev
+
+# 3. Regenerar referencia y compilar sitio estático en docs/dist/
+make docs-build
+```
+
+En Windows PowerShell sin `make`, puedes invocar el script directamente:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\gen-docs.ps1
+cd docs
+npm run dev
+```
+
+<LinkCard
+  title="Siguiente: Arquitectura del Sistema"
+  description="Revisa cómo se estructuran cmd/, internal/, web/, la capa de persistencia SQLite WAL y los middlewares de autenticación."
+  href="/guides/architecture/"
+/>
