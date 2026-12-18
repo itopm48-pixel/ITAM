@@ -14,9 +14,9 @@ import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
 ## Paquetes documentados
 
 <CardGrid>
-  <LinkCard title="opti-itam/internal/auth" description="Referencia automática de símbolos exportados para el paquete Go opti-itam/internal/auth (package auth)." href="/reference/internal-auth/" />
-  <LinkCard title="opti-itam/internal/db" description="Referencia automática de símbolos exportados para el paquete Go opti-itam/internal/db (package db)." href="/reference/internal-db/" />
-  <LinkCard title="opti-itam/internal/handlers" description="Referencia automática de símbolos exportados para el paquete Go opti-itam/internal/handlers (package handlers)." href="/reference/internal-handlers/" />
-  <LinkCard title="opti-itam/internal/models" description="Referencia automática de símbolos exportados para el paquete Go opti-itam/internal/models (package models)." href="/reference/internal-models/" />
-  <LinkCard title="opti-itam/web" description="Referencia automática de símbolos exportados para el paquete Go opti-itam/web (package web)." href="/reference/web/" />
+  <LinkCard title="opti-itam/internal/auth" description="Package auth provee utilidades criptográficas basadas únicamente en la librería estándar de Go para hashing PBKDF2-HMAC-SHA256 y generación de tokens de sesión seguros." href="/reference/internal-auth/" />
+  <LinkCard title="opti-itam/internal/db" description="Package db gestiona la conexión SQLite3 sin CGO (modernc.org/sqlite), los pragmas de bajo consumo y modo WAL para Raspberry Pi, así como las migraciones DDL embebidas y datos semilla iniciales." href="/reference/internal-db/" />
+  <LinkCard title="opti-itam/internal/handlers" description="Package handlers implementa los controladores HTTP REST, middlewares de autenticación/RBAC y helpers de respuesta JSON para Opti ITAM." href="/reference/internal-handlers/" />
+  <LinkCard title="opti-itam/internal/models" description="Package models define las entidades de dominio, constantes de estado y DTOs JSON compartidos entre la capa de base de datos SQLite y los handlers HTTP." href="/reference/internal-models/" />
+  <LinkCard title="opti-itam/web" description="Package web incrusta el bundle compilado del frontend React (web/dist) dentro del binario único de Go mediante embed.FS." href="/reference/web/" />
 </CardGrid>
