@@ -1,0 +1,75 @@
+---
+title: Base de Datos SQLite WAL
+description: Esquema relacional de Opti ITAM en internal/db/schema.sql, pragmas de rendimiento y modelo entidad-relación.
+sidebar:
+  order: 4
+---
+
+import { Aside, TabItem, Tabs } from '@astrojs/starlight/components';
+import Mermaid from '../../../components/Mermaid.astro';
+
+La persistencia de **Opti ITAM** vive en un único archivo SQLite3 (`DB_PATH`, por defecto `./data/opti.db`) gestionado por `internal/db/db.go` mediante el driver puro `modernc.org/sqlite` (sin CGO).
+
+## Pragmas y configuración en Raspberry Pi
+
+Al iniciar `db.InitDB(dbPath)`, se limita el pool (`SetMaxOpenConns(5)`, `SetMaxIdleConns(2)`) y se aplican estos pragmas obligatorios:
+
+```sql
+PRAGMA journal_mode=WAL;
+PRAGMA synchronous=NORMAL;
+PRAGMA foreign_keys=ON;
+PRAGMA busy_timeout=5000;
+PRAGMA cache_size=-2000; -- ~2 MB de caché de páginas
+```
+
+<Aside type="tip" title="Migraciones idempotentes">
+  Además de ejecutar el DDL inicial de <code>schema.sql</code>, <code>db.go</code> aplica migraciones incrementales seguras (<code>ALTER TABLE</code> e índices) para garantizar compatibilidad al actualizar bases existentes sin perder datos.
+</Aside>
+
+## Diagrama Entidad-Relación
+
+<Mermaid
+  caption="Relaciones principales entre usuarios, estaciones de trabajo, activos, historial, auditorías, consumibles, mantenimiento y cuentas RBAC."
+  chart={`erDiagram
+    departments ||--o{ users : "agrupa"
+    users ||--o{ assets : "custodia"
+    workstations ||--o{ assets : "conecta"
+    assets ||--o{ assets : "parent_asset_id"
+    assets ||--o{ asset_history : "registra"
+    assets ||--o{ maintenance_records : "mantiene"
+    audit_campaigns ||--o{ audit_scans : "contiene"
+    assets ||--o{ audit_scans : "escanea"
+    consumables ||--o{ consumable_movements : "mueve"
+    auth_accounts ||--o{ auth_sessions : "autentica"`}
+/>
+
+## Catálogo de tablas (`schema.sql`)
+
+<Tabs>
+  <TabItem label="Inventario y Custodia">
+    | Tabla | Propósito |
+    | --- | --- |
+    | `departments` | Catálogo de departamentos corporativos, bodegas y sites (`OPM` / `OMEX`). |
+    | `users` | Colaboradores con número de nómina (`employee_code`), departamento, sede y estado activo. |
+    | `workstations` | Estaciones de trabajo con `code`, `account_name`, `enrollment_type`, sede y área. |
+    | `assets` | Inventario maestro de hardware (`asset_tag`, `serial_number`, `category`, `status`, `specs` JSON, `parent_asset_id`, datos de factura e `icon_url`). |
+    | `asset_history` | Bitácora inmutable de altas, asignaciones, swaps, cambios de estado y estado de responsivas (`PENDING`, `SIGNED`). |
+  </TabItem>
+
+  <TabItem label="Operación y Auditorías">
+    | Tabla | Propósito |
+    | --- | --- |
+    | `audit_campaigns` | Campañas de auditoría física por sede o colaborador (`OPEN` / `CLOSED`). |
+    | `audit_scans` | Lecturas individuales de cada campaña con detección de discrepancias (`MATCH`, `WRONG_USER`, `WRONG_LOCATION`, `MISSING`) y bandera `resolved`. |
+    | `maintenance_records` | Órdenes de servicio preventivo/correctivo con folio, diagnóstico, refacciones, costo y fechas. |
+    | `consumables` | Catálogo de tóners, cartuchos y cintas con stock actual, mínimo e ideal. |
+    | `consumable_movements` | Entradas de almacén y entregas a impresoras o departamentos. |
+  </TabItem>
+
+  <TabItem label="Seguridad y Sesiones">
+    | Tabla | Propósito |
+    | --- | --- |
+    | `auth_accounts` | Cuentas de acceso (`username`, `password_hash` PBKDF2, `role`, `allowed_views`, permisos CRUD y alcance). |
+    | `auth_sessions` | Tokens de sesión activos vinculados a `auth_accounts` con expiración. |
+  </TabItem>
+</Tabs>

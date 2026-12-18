@@ -1,0 +1,111 @@
+---
+title: Referencia de API REST
+description: Catálogo completo de endpoints HTTP bajo /api, autenticación por cookie, control RBAC y payloads JSON de Opti ITAM.
+sidebar:
+  order: 3
+---
+
+import { Aside, Badge, TabItem, Tabs } from '@astrojs/starlight/components';
+
+Todas las rutas de negocio se sirven bajo el prefijo `/api` desde el router `chi/v5` configurado en `cmd/server/main.go`. Las respuestas utilizan `Content-Type: application/json; charset=utf-8` y errores uniformes `{ "error": "mensaje" }`.
+
+## Autenticación y RBAC
+
+- **Cookie de sesión:** `POST /api/auth/login` emite la cookie HTTP `opti_session`.
+- **Middlewares privados:** todas las rutas fuera de `/api/health` y `/api/auth/{login,logout,me}` pasan por `appHandler.RequireAuth` y `appHandler.RequirePermission`.
+- **Administración de cuentas:** `/api/auth/accounts/*` exige además `appHandler.RequireAdmin` (`role == "ADMIN"`).
+
+<Aside type="note" title="Sin sesión activa">
+  Cualquier petición a rutas protegidas sin cookie válida devuelve <code>HTTP 401 Unauthorized</code>. Si la cuenta no tiene permiso sobre el módulo o acción solicitada, devuelve <code>HTTP 403 Forbidden</code>.
+</Aside>
+
+## Endpoints por módulo
+
+<Tabs>
+  <TabItem label="Salud y Auth">
+    | Método | Ruta | Acceso | Descripción |
+    | --- | --- | --- | --- |
+    | `GET` | `/api/health` | Público | Estado del servidor, versión y modo SQLite WAL. |
+    | `POST` | `/api/auth/login` | Público | Inicia sesión (`username`, `password`) y crea cookie `opti_session`. |
+    | `POST` | `/api/auth/logout` | Público | Invalida la sesión actual y limpia la cookie. |
+    | `GET` | `/api/auth/me` | Público | Devuelve la cuenta autenticada actual o `401`. |
+    | `POST` | `/api/auth/change-password` | Autenticado | Cambia la contraseña de la sesión actual. |
+    | `GET` | `/api/auth/accounts` | `ADMIN` | Lista las cuentas de acceso del sistema. |
+    | `POST` | `/api/auth/accounts` | `ADMIN` | Crea una cuenta con rol, `allowed_views` y permisos CRUD. |
+    | `PUT` | `/api/auth/accounts/{id}` | `ADMIN` | Actualiza perfil, permisos o estado activo de una cuenta. |
+    | `DELETE` | `/api/auth/accounts/{id}` | `ADMIN` | Elimina una cuenta de acceso. |
+  </TabItem>
+
+  <TabItem label="Activos y Ciclo de Vida">
+    | Método | Ruta | Descripción |
+    | --- | --- | --- |
+    | `GET` | `/api/assets` | Lista activos con filtros opcionales (`category`, `status`, `location`, `search`). |
+    | `GET` | `/api/assets/next-tag` | Sugiere el siguiente `asset_tag` disponible según prefijo/sede. |
+    | `POST` | `/api/assets` | Registra un nuevo activo y escribe evento `CREATE` en historial. |
+    | `GET` | `/api/assets/{id}` | Detalle completo del activo, especificaciones, factura e ícono. |
+    | `PUT` | `/api/assets/{id}` | Actualiza atributos del activo. |
+    | `DELETE` | `/api/assets/{id}` | Elimina o da de baja el activo. |
+    | `GET` | `/api/assets/tag/{tag}` | Búsqueda exacta por `asset_tag` (ideal para escáner QR/barras). |
+    | `GET` | `/api/assets/{id}/history` | Historial cronológico (`asset_history`). |
+    | `PUT` | `/api/assets/{id}/invoice` | Vincula metadatos de factura (`UpdateAssetInvoiceRequest`). |
+    | `POST` | `/api/assets/{id}/icon` | Sube ícono personalizado compartido por modelo. |
+    | `GET` | `/api/assets/icon-file/{filename}` | Sirve la imagen de ícono desde `UPLOADS_DIR`. |
+    | `POST` | `/api/assets/assign` | Asigna activo a colaborador y sincroniza su `department`. |
+    | `POST` | `/api/assets/assign-department` | Asigna activo directamente a un departamento o site. |
+    | `POST` | `/api/assets/unassign` | Libera activo a `AVAILABLE` o `MAINTENANCE`. |
+    | `POST` | `/api/assets/swap` | Transacción atómica de reemplazo de equipo y transferencia de hijos. |
+    | `POST` | `/api/assets/{id}/print-brother` | Envía etiqueta del activo a Brother PT-D410. |
+  </TabItem>
+
+  <TabItem label="Colaboradores, Workstations y Deptos">
+    | Método | Ruta | Descripción |
+    | --- | --- | --- |
+    | `GET` | `/api/users` | Lista colaboradores (`?active=true` opcional). |
+    | `POST` | `/api/users` | Alta de colaborador. |
+    | `GET` | `/api/users/{id}` | Detalle de colaborador y sus activos asignados. |
+    | `PUT` | `/api/users/{id}` | Actualiza datos o vigencia del colaborador. |
+    | `DELETE` | `/api/users/{id}` | Baja de colaborador. |
+    | `GET` | `/api/users/{id}/diagram` | Nodos y aristas para React Flow (`UserDiagramResponse`). |
+    | `GET` | `/api/users/{id}/responsiva-data` | Payload JSON estructurado con folio para carta responsiva. |
+    | `GET` | `/api/workstations` | Lista estaciones de trabajo con conteos de PCs/monitores/periféricos. |
+    | `POST` | `/api/workstations` | Crea nueva Workstation (`code`, `name`, `account_name`, `enrollment_type`). |
+    | `GET` | `/api/workstations/{id}` | Detalle de Workstation y equipos conectados. |
+    | `PUT` | `/api/workstations/{id}` | Actualiza Workstation. |
+    | `DELETE` | `/api/workstations/{id}` | Elimina Workstation y libera sus activos. |
+    | `GET` | `/api/workstations/{id}/diagram` | Topología React Flow de la estación (`WorkstationDiagramResponse`). |
+    | `POST` | `/api/workstations/{id}/assign` | Conecta un activo a la Workstation. |
+    | `POST` | `/api/workstations/{id}/unassign` | Desconecta un activo de la Workstation. |
+    | `GET` | `/api/departments` | Catálogo de departamentos y sites. |
+    | `POST` | `/api/departments` | Crea departamento o site/bodega. |
+    | `GET` | `/api/departments/summary` | Conteos directos vs en colaboradores por área. |
+    | `GET` | `/api/departments/{name}/diagram` | Conjuntos por categoría y colaborador en el área. |
+    | `DELETE` | `/api/departments/{name}` | Elimina departamento y libera activos directos. |
+  </TabItem>
+
+  <TabItem label="Auditorías, Responsivas y Operación">
+    | Método | Ruta | Descripción |
+    | --- | --- | --- |
+    | `GET` | `/api/stats` | KPIs globales del Dashboard (`DashboardStats`). |
+    | `GET` | `/api/alerts` | Alertas preventivas (garantías, sin auditar >90d, responsivas, discrepancias). |
+    | `GET` | `/api/audits/campaigns` | Lista campañas de auditoría física. |
+    | `POST` | `/api/audits/campaigns` | Crea campaña de auditoría. |
+    | `GET` | `/api/audits/campaigns/{id}` | Detalle y escaneos de una campaña. |
+    | `POST` | `/api/audits/campaigns/{id}/scan` | Registra lectura física (`MATCH`, `WRONG_USER`, `WRONG_LOCATION`, `MISSING`). |
+    | `POST` | `/api/audits/campaigns/{id}/close` | Cierra una campaña abierta. |
+    | `GET` | `/api/discrepancies` | Lista discrepancias activas o resueltas. |
+    | `POST` | `/api/discrepancies/{id}/resolve` | Concilia en 1 clic (`ACCEPT_PHYSICAL`, `MARK_LOST`, `MAINTENANCE`, `KEEP_LOGICAL`). |
+    | `POST` | `/api/responsivas/upload` | Sube acta firmada a `UPLOADS_DIR` y marca `SIGNED`. |
+    | `GET` | `/api/responsivas/file/{filename}` | Descarga segura de acta firmada. |
+    | `GET` | `/api/responsivas/pending` | Lista responsivas pendientes de firma. |
+    | `GET` | `/api/maintenance` | Lista órdenes de servicio técnico. |
+    | `POST` | `/api/maintenance` | Crea orden de mantenimiento y sincroniza estado opcional del activo. |
+    | `PUT` | `/api/maintenance/{id}` | Actualiza diagnóstico, refacciones, costo o estatus. |
+    | `DELETE` | `/api/maintenance/{id}` | Elimina orden de mantenimiento. |
+    | `GET` | `/api/consumables` | Catálogo de tóners y cartuchos. |
+    | `POST` | `/api/consumables` | Alta de consumible. |
+    | `POST` | `/api/consumables/{id}/move` | Registra entrada o salida hacia impresora/departamento. |
+    | `GET` | `/api/consumables/movements` | Historial de movimientos de consumibles. |
+  </TabItem>
+</Tabs>
+
+<Badge text="Tip" variant="tip" /> Consulta la referencia Go de [internal/handlers](/reference/internal-handlers/) e [internal/models](/reference/internal-models/) para ver las estructuras exactas de cada DTO.

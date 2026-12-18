@@ -1,0 +1,66 @@
+---
+title: Frontend React y Componentes
+description: Arquitectura de la SPA en web/src/, navegación con filtros profundos, AssetDataTable y librerías visuales.
+sidebar:
+  order: 5
+---
+
+import { Aside, Card, CardGrid, TabItem, Tabs } from '@astrojs/starlight/components';
+
+La interfaz de usuario se encuentra en `web/src/` y se compila con **Vite** hacia `web/dist/` para quedar incrustada en el binario de Go mediante `web/embed.go`.
+
+## Stack y librerías clave
+
+<CardGrid>
+  <Card title="React 18 + TypeScript + Tailwind" icon="laptop">
+    Diseño limpio SaaS (`#F6F7FB`, tarjetas `#FFFFFF`, acento `#5B4FE9`, fuentes `Plus Jakarta Sans`, `Inter` y `JetBrains Mono` con `tabular-nums`).
+  </Card>
+  <Card title="Iconografía @phosphor-icons/react" icon="star">
+    Librería única de íconos (`weight="duotone"` y `weight="bold"`), centralizada en `HardwareIcon.tsx` junto con íconos personalizados por modelo y `<BrandTag />`.
+  </Card>
+  <Card title="React Flow y Leaflet" icon="puzzle">
+    `@xyflow/react` renderiza diagramas interactivos de Colaboradores, Workstations y Deptos & Sites; `leaflet` + OpenStreetMap muestra las sedes reales de **OMEX** y **OPM** en San Juan del Río.
+  </Card>
+  <Card title="ExcelJS y Escáner QR" icon="document">
+    `exceljs` exporta tablas formateadas en `.xlsx` (omitiendo IP/MAC en Finanzas); `qrcode.react` y `html5-qrcode` cubren etiquetas y auditorías.
+  </Card>
+</CardGrid>
+
+## Navegación y filtros cruzados
+
+`web/src/App.tsx` gestiona el enrutamiento SPA mediante `window.history.pushState` y la función `navigateTo(view, opts)`:
+
+```ts
+export interface AssetNavigationFilters {
+  category?: string;
+  categories?: string[]; // Grupo "OTROS (< 5%)" del Dashboard
+  status?: string;
+  location?: string;
+  department?: string;
+  search?: string;
+  assetId?: string;      // Abre AssetDetailView directamente
+}
+```
+
+<Tabs>
+  <TabItem label="Vistas principales (web/src/views/)">
+    - `DashboardView.tsx`: KPIs clicables, mapa interactivo OMEX/OPM, gráfica de categorías y asignaciones recientes.
+    - `AssetsView.tsx` + `AssetDetailView.tsx`: Inventario general, ficha técnica, ciclo de vida hexagonal, inferencia de fecha por tag (`OMEX-YYMM...`) y carga de íconos por modelo.
+    - `FinanceView.tsx`: Inventario patrimonial con botón `+` para vincular factura y exportación Excel sin IP/MAC.
+    - `UsersDiagramView.tsx` y `WorkstationsView.tsx`: Custodia por persona o estación de trabajo con diagrama React Flow y acciones rápidas (Ver, Código de Barras, Mantenimiento, Etiqueta Brother, Editar, Desasignar).
+    - `DepartmentsView.tsx`: Equipos directos del área/site y tarjetas por colaborador.
+    - `MaintenanceView.tsx`, `ConsumablesView.tsx`, `AuditsView.tsx`, `DiscrepanciesView.tsx`, `AlertsView.tsx`, `DocumentsView.tsx`, `AccountsView.tsx` y `LoginView.tsx`.
+  </TabItem>
+
+  <TabItem label="Componente compartido AssetDataTable">
+    Todas las tablas operativas de inventario reutilizan `web/src/components/AssetDataTable.tsx`, cumpliendo:
+    1. **Filtros visibles en tiempo real** (Categoría, Estado, Sede, Departamento y búsqueda instantánea).
+    2. **Primera columna fija** (`sticky left-0`) para `Activo & Tag`.
+    3. **Agrupación colapsable** por categoría, estado, departamento o sede.
+    4. **Ordenamiento, selector de columnas, paginación y exportación `.xlsx`**.
+  </TabItem>
+</Tabs>
+
+<Aside type="tip" title="Regla de diseño del proyecto">
+  Todas las etiquetas visibles de la interfaz se mantienen en español y los datos numéricos o tags usan <code>tabular-nums</code> y <code>font-mono</code> conforme a <code>AGENTS.md</code>.
+</Aside>

@@ -1,0 +1,68 @@
+---
+title: Despliegue e Impresión Brother PT-D410
+description: Compilación cruzada ARM64 para Raspberry Pi, servicio systemd, respaldos SQLite y flujo de etiquetas Brother PT-D410.
+sidebar:
+  order: 6
+---
+
+import { Aside, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+
+En producción, **Opti ITAM** corre como servicio `systemd` (`opti-itam.service`) en una **Raspberry Pi ARM64** (`192.168.16.132:8080`), mientras que la impresión térmica de etiquetas **Brother PT-D410** se ejecuta localmente desde la estación Windows de TI.
+
+## Despliegue en Raspberry Pi (`linux/arm64`)
+
+<Steps>
+  1. **Compilar el frontend React**
+
+     ```powershell
+     cd web
+     npm run build
+     cd ..
+     ```
+
+  2. **Compilación cruzada del binario Go (sin CGO)**
+
+     ```powershell
+     $env:GOOS = 'linux'
+     $env:GOARCH = 'arm64'
+     $env:CGO_ENABLED = '0'
+     go build -o opti-itam ./cmd/server
+     ```
+
+  3. **Transferir el ejecutable y reiniciar el servicio**
+
+     En la Raspberry Pi (`/home/optiuser/ITAM/`), el servicio `opti-itam.service` ejecuta `/home/optiuser/ITAM/opti-itam` con:
+     - `PORT=8080`
+     - `DB_PATH=/home/optiuser/ITAM/data/opti.db`
+     - `UPLOADS_DIR=/home/optiuser/ITAM/data/uploads`
+
+     ```bash
+     sudo systemctl restart opti-itam.service
+     systemctl is-active opti-itam.service
+     ```
+</Steps>
+
+<Aside type="caution" title="Respaldo de SQLite en modo WAL">
+  Al respaldar <code>data/opti.db</code> mientras el servicio está activo, copia también <code>opti.db-wal</code> y <code>opti.db-shm</code> o detén brevemente el servicio para garantizar una copia consistente.
+</Aside>
+
+## Impresión de etiquetas Brother PT-D410
+
+<Tabs>
+  <TabItem label="Flujo local en Windows">
+    La impresión en lote se apoya en tres piezas dentro del repositorio:
+    - `client_windows.py`: cliente local en Windows que recibe la orden o ejecuta el servidor en Modo Satélite.
+    - `scripts/print_label.ps1`: script PowerShell que invoca la automatización de P-touch Editor.
+    - `templates/etiqueta.lbx`: plantilla configurada con el **Número de Serie** en la línea superior y el identificador del activo, imprimiendo lotes en una sola tira continua.
+  </TabItem>
+
+  <TabItem label="Modo Satélite (-remote)">
+    Al arrancar en la PC con la impresora conectada:
+
+    ```powershell
+    .\opti-itam.exe -remote http://192.168.16.132:8080 -port 8080
+    ```
+
+    El binario local intercepta `POST /api/assets/{id}/print-brother` para imprimir en la Brother PT-D410 local y reenvía cualquier otra petición `/api/*` hacia la Raspberry Pi.
+  </TabItem>
+</Tabs>
